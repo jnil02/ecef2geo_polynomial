@@ -72,28 +72,29 @@ static_assert(OMEGA_H_0 == MU_H_0, "Nonmatching H_0.");
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (n-vector, altitude).
  */
-template<int L, int N, int M, int Nh, int Mh>
-static std::enable_if_t<L != 0 && N != 0, nva> ecef2nva(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, class T = double>
+static std::enable_if_t<L != 0 && N != 0, nva_t<T>> ecef2nva(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double p = std::sqrt(x * x + y * y + z * z);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
-	double w = priv::omega<N, M>(h_c, t2);
-	double de = t2 * (1.0 - t2) * w * w;
-	double si = priv::sigma<L>(de);
-	double ta = priv::tau<L>(w, de);
-	double inv_p_rho = (si - t2 * ta) / p;
-	double t_eta = t * (si + (1.0 - t2) * ta);
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
+	T w = priv::omega<N, M>(h_c, t2);
+	T de = t2 * (T(1) - t2) * w * w;
+	T si = priv::sigma<L>(de);
+	T ta = priv::tau<L>(w, de);
+	T inv_p_rho = (si - t2 * ta) / p;
+	T t_eta = t * (si + (T(1) - t2) * ta);
 	return {{x * inv_p_rho, y * inv_p_rho, t_eta}, alt};
 }
 
@@ -119,22 +120,23 @@ static std::enable_if_t<L != 0 && N != 0, nva> ecef2nva(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (n-vector, altitude).
  */
-template<int L, int N, int M, int Nh, int Mh>
-static std::enable_if_t<L == 0 || N == 0, nva> ecef2nva(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, class T = double>
+static std::enable_if_t<L == 0 || N == 0, nva_t<T>> ecef2nva(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double p = std::sqrt(x * x + y * y + z * z);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
 	return {{x / p, y / p, t}, alt};
 }
 
@@ -154,33 +156,34 @@ static std::enable_if_t<L == 0 || N == 0, nva> ecef2nva(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (latitude, longitude, altitude).
  */
-template<int L, int N, int M, int Nh, int Mh, int I, int J>
-static std::enable_if_t<L != 0 && N != 0, lla> ecef2lla_asinm(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, int I, int J, class T = double>
+static std::enable_if_t<L != 0 && N != 0, lla_t<T>> ecef2lla_asinm(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double lon = priv::atan2_approx<J>(y, x);
-	double p = std::sqrt(x * x + y * y + z * z);
+	T lon = priv::atan2_approx<J>(y, x);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
 	// Important to divide here rather than to divide by one and multiply.
 	// For N>=4, the latter gives significant errors around the poles.
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
-	double w = priv::omega<N, M>(h_c, t2);
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
+	T w = priv::omega<N, M>(h_c, t2);
 
-	double de = t2 * (1.0 - t2) * w * w;
-	double si = priv::sigma<L>(de);
-	double ta = priv::tau<L>(w, de);
-	double t_eta = t * (si + (1.0 - t2) * ta);
+	T de = t2 * (T(1) - t2) * w * w;
+	T si = priv::sigma<L>(de);
+	T ta = priv::tau<L>(w, de);
+	T t_eta = t * (si + (T(1) - t2) * ta);
 
-	double lat = priv::asin_approx<I>(t_eta);
+	T lat = priv::asin_approx<I>(t_eta);
 	return {lat, lon, alt};
 }
 
@@ -208,27 +211,28 @@ static std::enable_if_t<L != 0 && N != 0, lla> ecef2lla_asinm(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (latitude, longitude, altitude).
  */
-template<int L, int N, int M, int Nh, int Mh, int I, int J>
-static std::enable_if_t<L == 0 || N == 0, lla> ecef2lla_asinm(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, int I, int J, class T = double>
+static std::enable_if_t<L == 0 || N == 0, lla_t<T>> ecef2lla_asinm(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double lon = priv::atan2_approx<J>(y, x);
-	double p = std::sqrt(x * x + y * y + z * z);
+	T lon = priv::atan2_approx<J>(y, x);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
 	// Important to divide here rather than to divide by one and multiply.
 	// For N>=4, the latter gives significant errors around the poles.
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
 
-	double lat = priv::asin_approx<I>(t);
+	T lat = priv::asin_approx<I>(t);
 	return {lat, lon, alt};
 }
 
@@ -244,30 +248,31 @@ static std::enable_if_t<L == 0 || N == 0, lla> ecef2lla_asinm(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (latitude, longitude, altitude).
  */
-template<int L, int N, int M, int Nh, int Mh, int I, int J>
-static lla ecef2lla_atanm(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, int I, int J, class T = double>
+static lla_t<T> ecef2lla_atanm(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double lon = priv::atan2_approx<J>(y, x);
-	double p = std::sqrt(x * x + y * y + z * z);
+	T lon = priv::atan2_approx<J>(y, x);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
-	double w = priv::omega<N, M>(h_c, t2);
-	double de = t2 * (1.0 - t2) * w * w;
-	double si = priv::sigma<L>(de);
-	double ta = priv::tau<L>(w, de);
-	double rho = si - t2 * ta;
-	double eta = si + (1.0 - t2) * ta;
-	double lat = priv::atan_approx<I>(z * eta, rho * std::sqrt(x * x + y * y));
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
+	T w = priv::omega<N, M>(h_c, t2);
+	T de = t2 * (T(1) - t2) * w * w;
+	T si = priv::sigma<L>(de);
+	T ta = priv::tau<L>(w, de);
+	T rho = si - t2 * ta;
+	T eta = si + (T(1) - t2) * ta;
+	T lat = priv::atan_approx<I>(z * eta, rho * sqrt(x * x + y * y));
 	return {lat, lon, alt};
 }
 
@@ -282,25 +287,26 @@ static lla ecef2lla_atanm(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (latitude, longitude, altitude).
  */
-template<int N, int M, int Nh, int Mh, int I, int J>
-static lla ecef2lla_asina(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int N, int M, int Nh, int Mh, int I, int J, class T = double>
+static lla_t<T> ecef2lla_asina(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double lon = priv::atan2_approx<J>(y, x);
-	double p = std::sqrt(x * x + y * y + z * z);
+	T lon = priv::atan2_approx<J>(y, x);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
-	double w = priv::omega<N, M>(h_c, t2);
-	double lat = priv::asin_approx<I>(t) + t * std::sqrt(1.0 - t2) * w;
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
+	T w = priv::omega<N, M>(h_c, t2);
+	T lat = priv::asin_approx<I>(t) + t * sqrt(T(1) - t2) * w;
 	return {lat, lon, alt};
 }
 
@@ -315,26 +321,27 @@ static lla ecef2lla_asina(xyz ecef) {
  * @param ecef The ECEF coordinate (x,y,z).
  * @return The geodetic coordinate (latitude, longitude, altitude).
  */
-template<int N, int M, int Nh, int Mh, int I, int J>
-static lla ecef2lla_atana(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int N, int M, int Nh, int Mh, int I, int J, class T = double>
+static lla_t<T> ecef2lla_atana(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double lon = priv::atan2_approx<J>(y, x);
-	double p = std::sqrt(x * x + y * y + z * z);
+	T lon = priv::atan2_approx<J>(y, x);
+	T p = sqrt(x * x + y * y + z * z);
 	// This is to ensure that -0 is optimized away.
 #ifndef H_0_IS_ZERO
-	double h_c = p - OMEGA_H_0;
+	T h_c = p - T(OMEGA_H_0);
 #else
-	double &h_c = p;
+	T &h_c = p;
 #endif
-	double t = z / p;
-	double t2 = t * t;
-	double alt = priv::mu<Nh, Mh>(h_c, t2);
-	double w = priv::omega<N, M>(h_c, t2);
-	double lat = priv::atan_approx<I>(z, std::sqrt(x * x + y * y)) +
-				 t * std::sqrt(1.0 - t2) * w;
+	T t = z / p;
+	T t2 = t * t;
+	T alt = priv::mu<Nh, Mh>(h_c, t2);
+	T w = priv::omega<N, M>(h_c, t2);
+	T lat = priv::atan_approx<I>(z, sqrt(x * x + y * y)) +
+				 t * sqrt(T(1) - t2) * w;
 	return {lat, lon, alt};
 }
 

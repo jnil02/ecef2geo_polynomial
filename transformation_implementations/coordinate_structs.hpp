@@ -8,21 +8,28 @@
 #ifndef COORDINATE_STRUCTS_HPP
 #define COORDINATE_STRUCTS_HPP
 
-struct xyz {
-    double x;
-    double y;
-    double z;
+template<class T = double>
+struct xyz_t {
+    T x;
+    T y;
+    T z;
 };
 
-struct nva {
-    xyz n;
-    double alt;
+template<class T = double>
+struct nva_t {
+    xyz_t<T> n;
+    T alt;
 };
 
-struct lla {
-    double lat;
-    double lon;
-    double alt;
+template<class T = double>
+struct lla_t {
+    T lat;
+    T lon;
+    T alt;
 };
+
+using xyz = xyz_t<double>;
+using nva = nva_t<double>;
+using lla = lla_t<double>;
 
 #endif // COORDINATE_STRUCTS_HPP

@@ -26,6 +26,7 @@ static const char *preamble_chi =
 		" */\n\n"
 		"#ifndef ECEF2GEO_CHI_HPP\n"
 		"#define ECEF2GEO_CHI_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"#define _USE_MATH_DEFINES\n"
 		"#include <cmath>\n\n"
 		"namespace ecef2geo {\n"
@@ -35,12 +36,11 @@ static const char *preamble_chi =
 		" * @param N Degree of the polynomial.\n"
 		" * @param x value in [0,1].\n"
 		" * @return A minimax approximation of (pi/2 - asin(x))/sqrt(1.0 - x).\n"
-		" */\n"
-		"template<int N> inline double chi(double x) = delete;  // Only allow provided specializations.\n";
-static const char *chi_signature = "template<> inline double chi<%u>(double x) {";
+		" */\n";
 static const char *postamble_chi =
 		"\n}  // namespace ecef2geo\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_CHI_HPP\n";
 
 static const char *preamble_xi =
@@ -49,6 +49,7 @@ static const char *preamble_xi =
 		" */\n\n"
 		"#ifndef ECEF2GEO_XI_HPP\n"
 		"#define ECEF2GEO_XI_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n"
 		"namespace priv {\n\n"
 		"/** Minimax atan approximations valid on [-1,1].\n"
@@ -56,12 +57,11 @@ static const char *preamble_xi =
 		" * @param N Degree of the polynomial.\n"
 		" * @param x value in [-1,1].\n"
 		" * @return An approximation of atan(x).\n"
-		" */\n"
-		"template<int N> inline double xi(double x) = delete;  // Only allow provided specializations.\n";
-static const char *xi_signature = "template<> inline double xi<%u>(double x) {";
+		" */\n";
 static const char *postamble_xi =
 		"\n}  // namespace ecef2geo\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_XI_HPP\n";
 
 int main(int argc, char** argv) {
@@ -77,6 +77,8 @@ int main(int argc, char** argv) {
 	FILE *fp_atan = fopen((CODEGEN_FOLDER + "xi.hpp").c_str(), "w");
 	fprintf(fp_asin, "%s", preamble_chi);
 	fprintf(fp_atan, "%s", preamble_xi);
+	print_prototype(fp_asin, "chi", "int N", "N", "T x", "x");
+	print_prototype(fp_atan, "xi", "int N", "N", "T x", "x");
 
 	// Remez minimax approximations arguments.
 	sollya_obj_t f_asin, terms_asin, low_asin, high_asin, range_asin;
@@ -115,30 +117,16 @@ int main(int argc, char** argv) {
 		}
 
 		std::vector<mpfr_ptr> result_asin = remez(I + 1, terms_asin, f_asin, range_asin);
-		str_vec cs_asin = mpfrs_to_strings(result_asin);
+		str_vec coefs_asin = mpfrs_to_strings(result_asin);
 		clear_mpfrs(result_asin);
 		std::vector<mpfr_ptr> result_atan = remez(I, terms_atan, f_atan, range_atan);
-		str_vec cs_atan = mpfrs_to_strings(result_atan, terms2_atan);
+		str_vec coefs_atan = mpfrs_to_strings(result_atan, terms2_atan);
 		clear_mpfrs(result_atan);
 
-		fprintf(fp_asin, chi_signature, I);
-		std::vector<int> xs_chi;
-		std::string poly_chi = print_poly(cs_asin, "x", xs_chi);
-		if (!xs_chi.empty())
-			fprintf(fp_asin, "%s", print_exp(xs_chi, "x").c_str());
-		fprintf(fp_asin, " return %s;", poly_chi.c_str());
-		fprintf(fp_asin, " }\n");
-
-		fprintf(fp_atan, xi_signature, I);
-		// The polynomial is in "x2" so we first have to compute it.
-		if (I > 1)
-			fprintf(fp_atan, " double x2 = x * x;");
-		std::vector<int> xs_xi;
-		std::string poly_xi = print_poly(cs_atan, "x2", xs_xi);
-		if (!xs_xi.empty())
-			fprintf(fp_atan, "%s", print_exp(xs_xi, "x2").c_str());
-		fprintf(fp_atan, " return x * (%s);", poly_xi.c_str());
-		fprintf(fp_atan, " }\n");
+		print_evaluator(fp_asin, "chi", std::to_string(I), "T x",
+							  polynomial_body(coefs_asin, "x"));
+		print_evaluator(fp_atan, "xi", std::to_string(I), "T x",
+							  polynomial_body(coefs_atan, "x2", I > 1 ? " T x2 = x * x;" : "", "x"));
 
 		sollya_lib_clear_obj(terms_asin);
 		sollya_lib_clear_obj(terms_atan);

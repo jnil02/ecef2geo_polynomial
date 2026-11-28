@@ -9,6 +9,7 @@
  * and polynomial manipulation.
  */
 
+#include "util_eval.hpp"
 #include "util_poly.hpp"
 
 #include <vector>  // std::vector
@@ -138,22 +139,14 @@ static void clear_mpfrs(const std::vector<mpfr_ptr>& result_mpfr)
 static std::vector<std::string>
 mpfrs_to_strings(const std::vector<mpfr_ptr>& result_mpfr,
 				 const std::vector<int>& subterms = {}) {
-	// Run Remez optimization.
-	// Export string representations for the coefficients.
 	std::vector<std::string> coefs;
-	char tmp[512]; // 512 digits should always be enough.
-	if (!subterms.empty()) {
-		for (int term : subterms) {
-			mpfr_sprintf(tmp, "%.16Re", result_mpfr[term]);
-			coefs.emplace_back(std::string(tmp));
-		}
+	if (subterms.empty()) {
+		for (mpfr_srcptr coefficient : result_mpfr)
+			coefs.emplace_back(coefficient_literal(coefficient));
 	} else {
-		for (auto c: result_mpfr) {
-			mpfr_sprintf(tmp, "%.16Re", c);
-			coefs.emplace_back(std::string(tmp));
-		}
+		for (int term : subterms)
+			coefs.emplace_back(coefficient_literal(result_mpfr[term]));
 	}
-
 	return coefs;
 }
 

@@ -34,6 +34,7 @@ static const char *sigma_preamble =
 		" */\n\n"
 		"#ifndef ECEF2GEO_SIGMA_HPP\n"
 		"#define ECEF2GEO_SIGMA_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *sigma_proto =
 		"namespace priv {\n\n"
@@ -46,12 +47,11 @@ static const char *sigma_proto =
 		" * @paramt L Total degree of the multiplicative polynomial correction.\n"
 		" * @param d (phi-phi_c)^2.\n"
 		" * @return Minimax approximation of sigma.\n"
-		" */\n"
-		"template<int L> inline double sigma(double d) = delete;  // Only allow provided specializations.\n";
-static const char *sigma_signature = "template<> inline double sigma<%u>(double d) {";
+		" */\n";
 static const char *sigma_postamble =
 		"\n}  // namespace ecef2geo\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_SIGMA_HPP\n";
 
 static const char *tau_preamble =
@@ -60,6 +60,7 @@ static const char *tau_preamble =
 		" */\n\n"
 		"#ifndef ECEF2GEO_TAU_HPP\n"
 		"#define ECEF2GEO_TAU_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *tau_proto =
 		"namespace priv {\n\n"
@@ -71,12 +72,11 @@ static const char *tau_proto =
 		" * @paramt L Total degree of the multiplicative polynomial correction.\n"
 		" * @param d (phi-phi_c)^2.\n"
 		" * @return Minimax approximation of tau.\n"
-		" */\n"
-		"template<int L> inline double tau(double w, double d) = delete;  // Only allow provided specializations.\n";
-static const char *tau_signature = "template<> inline double tau<%u>(double w, double d) {";
+		" */\n";
 static const char *tau_postamble =
 		"\n}  // namespace ecef2geo\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_TAU_HPP\n";
 
 /** Divide one integer by another, rounding towards minus infinity.
@@ -137,6 +137,7 @@ int main(int argc, char** argv) {
 	fprintf(fp_sig, "constexpr double SIGMA_DELTA_MIN = %.17e;\n", DELTA_MIN);
 	fprintf(fp_sig, "constexpr double SIGMA_DELTA_MAX = %s;\n\n", DELTA_MAX);
 	fprintf(fp_sig, "%s", sigma_proto);
+	print_prototype(fp_sig, "sigma", "int L", "L", "T d", "d");
 	FILE *fp_tau = fopen((CODEGEN_FOLDER + "tau.hpp").c_str(), "w");
 	fprintf(fp_tau, "%s", tau_preamble);
 	fprintf(fp_tau, "// Minimax approximation ranges.\n");
@@ -145,6 +146,7 @@ int main(int argc, char** argv) {
 	fprintf(fp_tau, "constexpr double TAU_DELTA_MIN = %.17e;\n", DELTA_MIN);
 	fprintf(fp_tau, "constexpr double TAU_DELTA_MAX = %s;\n\n", DELTA_MAX);
 	fprintf(fp_tau, "%s", tau_proto);
+	print_prototype(fp_tau, "tau", "int L", "L", "T w, T d", "w, d");
 
 	// Minimax approximation arguments.
 	sollya_obj_t range, low, high, sigma, tau;
@@ -214,29 +216,10 @@ int main(int argc, char** argv) {
 		str_vec coefs_tau = mpfrs_to_strings(result_tau);
 		clear_mpfrs(result_tau);
 
-		// Print sigma approximation for L.
-		fprintf(fp_sig, sigma_signature, L);
-		std::vector<int> xs_sigma;
-		std::string poly_sigma = print_poly(coefs_sigma, "d", xs_sigma);
-		if (!xs_sigma.empty())
-			fprintf(fp_sig, "%s", print_exp(xs_sigma, "d").c_str());
-		fprintf(fp_sig, " return %s; }\n", poly_sigma.c_str());
-
-		// Print tau approximation for L.
-		fprintf(fp_tau, tau_signature, L);
-		// Special handling for "no terms" avoiding ugly w * (0.0);
-		if (nr_terms_tau == 0)
-			fprintf(fp_tau, " return 0.0; }\n");
-		else {
-			std::vector<int> xs_tau;
-			std::string poly_tau = print_poly(coefs_tau, "d", xs_tau);
-			if (!xs_tau.empty())
-				fprintf(fp_tau, "%s", print_exp(xs_tau, "d").c_str());
-			if (nr_terms_tau > 1)
-				fprintf(fp_tau, " return w * ( %s ); }\n", poly_tau.c_str());
-			else
-				fprintf(fp_tau, " return w * %s; }\n", poly_tau.c_str());
-		}
+		print_evaluator(fp_sig, "sigma", std::to_string(L), "T d",
+							  polynomial_body(coefs_sigma, "d"));
+		print_evaluator(fp_tau, "tau", std::to_string(L), "T w, T d",
+							  nr_terms_tau == 0 ? " return T(0)" : polynomial_body(coefs_tau, "d", "", "w"));
 
 		// Clean up loop-local objects.
 		sollya_lib_clear_obj(terms_sigma);

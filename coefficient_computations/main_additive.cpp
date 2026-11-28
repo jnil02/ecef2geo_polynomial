@@ -20,7 +20,7 @@
 #include <utility>  // std::move.
 #include <algorithm>  // For std::function etc.
 #include <vector>  // std::vector, std::begin, std::end.
-#include <ostream>  // std::ostringstream, std::endl.
+#include <ostream>  // std::endl.
 #include <execution>  // For std::execution::par, i.e. parallel for loops.
 #include <chrono>  // For measuring elapsed time.
 
@@ -29,7 +29,6 @@
 
 // Just get rid of some long type names.
 using time_point = std::chrono::steady_clock::time_point;
-using ostrstream = std::ostringstream;
 
 // TODO(JO) It is unclear why such a large number of bits is required.
 //  Something is clearly ill conditioned.
@@ -65,8 +64,7 @@ static const char *omega_proto =
 		" * @param u h_c.\n"
 		" * @param v t^2.\n"
 		" * @return Minimax approximation of omega.\n"
-		" */\n"
-		"template<int N,int M> inline double omega(double u, double v) = delete;  // Only allow provided specializations.\n";
+		" */\n";
 static const char *mu_proto =
 		"namespace priv {\n\n"
 		"/** Polynomial additive altitude correction\n"
@@ -79,19 +77,19 @@ static const char *mu_proto =
 		" * @param u h_c.\n"
 		" * @param v t^2.\n"
 		" * @return Minimax approximation of mu.\n"
-		" */\n"
-		"template<int N,int M> inline double mu(double u, double v) = delete;  // Only allow provided specializations.\n";
-static const char *signature = "template<> inline double %s<%u,%u>(double u, double v) {";
+		" */\n";
 static const char *preamble =
 		"/*\n"
 		" * Generated. DO NOT EDIT!\n"
 		" */\n\n"
 		"#ifndef ECEF2GEO_%s_HPP\n"
 		"#define ECEF2GEO_%s_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *postamble =
 		"\n}  // namespace\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_%s_HPP\n";
 
 /** Struct for input parameters and results of Remez optimization.
@@ -287,7 +285,9 @@ int main(int argc, char** argv) {
 
 	// Write documentation and template function signatures.
 	fprintf(fp_omega, "\n%s", omega_proto);
+	print_prototype(fp_omega, "omega", "int N, int M", "N, M", "T u, T v", "u, v");
 	fprintf(fp_mu, "\n%s", mu_proto);
+	print_prototype(fp_mu, "mu", "int N, int M", "N, M", "T u, T v", "u, v");
 
 	// Write the actual generated approximations.
 	SymEngine::Expression u("u"), v("v");
@@ -309,9 +309,8 @@ int main(int argc, char** argv) {
 					}
 				return u_coef.subs(sub_map);
 			};
-			std::string expr = gen_2var_poly(om, u, v, subs);
-			ostrstream om_func = expr2cfunc(N, M, expr, signature, "omega");
-			fprintf(fp_omega, "%s", om_func.str().c_str());
+			print_evaluator(fp_omega, "omega", std::to_string(N) + "," + std::to_string(M),
+								  "T u, T v", gen_2var_poly(om, u, v, subs, prec));
 			SymEngine::Expression mu = SymEngine::expand(mu_ex(N, M, u, v, syms));
 			// Lambda for substituting symbolic coefficients in expression.
 			auto subs2 = [N, M, &coefs_c, &syms](const SymEngine::Expression& u_coef) -> SymEngine::Expression {
@@ -328,9 +327,8 @@ int main(int argc, char** argv) {
 					}
 				return u_coef.subs(sub_map);
 			};
-			std::string mu_str = gen_2var_poly(mu, u, v, subs2);
-			ostrstream mu_func = expr2cfunc(N, M, mu_str, signature, "mu");
-			fprintf(fp_mu, "%s", mu_func.str().c_str());
+			print_evaluator(fp_mu, "mu", std::to_string(N) + "," + std::to_string(M),
+								  "T u, T v", gen_2var_poly(mu, u, v, subs2, prec));
 		}
 
 	// Clean up.

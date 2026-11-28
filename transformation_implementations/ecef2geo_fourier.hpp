@@ -57,23 +57,24 @@ namespace ecef2geo {
  * @param ecef {x, y, z}
  * @return {n-vector, altitude}
  */
-template<int L, int N, int M, int Nh, int Mh>
-static nva ecef2nvaf(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, class T = double>
+static nva_t<T> ecef2nvaf(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double p = std::sqrt(x * x + y * y + z * z);
-	double rho_inv = 1. / p;
-	double t = z * rho_inv;
-	double t2 = t * t;
-	double h = p + ecef2geo::priv::ptepoly_h<Nh,Mh>(rho_inv, t2);
-	double w = ecef2geo::priv::ptepoly_phi<N,M>(rho_inv, t2);
-	double de = t2 * (1.0 - t2) * w * w;
-	double si = pteseries::priv::sigma<L>(de);
-	double ta = pteseries::priv::tau<L>(w, de);
-	double inv_p_rho = (si - t2 * ta) * rho_inv;
-	double t_eta = t * (si + (1.0 - t2) * ta);
+	T p = sqrt(x * x + y * y + z * z);
+	T rho_inv = T(1) / p;
+	T t = z * rho_inv;
+	T t2 = t * t;
+	T h = p + ecef2geo::priv::ptepoly_h<Nh,Mh>(rho_inv, t2);
+	T w = ecef2geo::priv::ptepoly_phi<N,M>(rho_inv, t2);
+	T de = t2 * (T(1) - t2) * w * w;
+	T si = pteseries::priv::sigma<L>(de);
+	T ta = pteseries::priv::tau<L>(w, de);
+	T inv_p_rho = (si - t2 * ta) * rho_inv;
+	T t_eta = t * (si + (T(1) - t2) * ta);
 	return {{x * inv_p_rho, y * inv_p_rho, t_eta}, h};
 }
 
@@ -103,23 +104,24 @@ static nva ecef2nvaf(xyz ecef) {
  * @param ecef {x, y, z}
  * @return {n-vector, altitude}
  */
-template<int L, int N, int M, int Nh, int Mh>
-static nva ecef2nvaf2(xyz ecef) {
-	double &x = ecef.x;
-	double &y = ecef.y;
-	double &z = ecef.z;
+template<int L, int N, int M, int Nh, int Mh, class T = double>
+static nva_t<T> ecef2nvaf2(xyz_t<T> ecef) {
+	using std::sqrt;
+	T &x = ecef.x;
+	T &y = ecef.y;
+	T &z = ecef.z;
 
-	double p = std::sqrt(x * x + y * y + z * z);
-	double rho_inv = 1. / p;
-	double t = z * rho_inv;
-	double t2 = t * t;
-	double h = p + ecef2geo::priv::h<Nh,Mh>(rho_inv, t2);
-	double w = ecef2geo::priv::phi<N,M>(rho_inv, t2);
-	double de = t2 * (1.0 - t2) * w * w;
-	double si = priv::sigma<L>(de);  // Minimax versions.
-	double ta = priv::tau<L>(w, de);  // Minimax versions.
-	double inv_p_rho = (si - t2 * ta) * rho_inv;
-	double t_eta = t * (si + (1.0 - t2) * ta);
+	T p = sqrt(x * x + y * y + z * z);
+	T rho_inv = T(1) / p;
+	T t = z * rho_inv;
+	T t2 = t * t;
+	T h = p + ecef2geo::priv::h<Nh,Mh>(rho_inv, t2);
+	T w = ecef2geo::priv::phi<N,M>(rho_inv, t2);
+	T de = t2 * (T(1) - t2) * w * w;
+	T si = priv::sigma<L>(de);  // Minimax versions.
+	T ta = priv::tau<L>(w, de);  // Minimax versions.
+	T inv_p_rho = (si - t2 * ta) * rho_inv;
+	T t_eta = t * (si + (T(1) - t2) * ta);
 	return {{x * inv_p_rho, y * inv_p_rho, t_eta}, h};
 }
 

@@ -10,6 +10,8 @@
 
 #include "settings.hpp"
 
+#include <mpfr.h>
+#include <cstdio>
 #include <string>  // std::string, std::to_string.
 #include <vector>  // std::vector.
 #include <map>  // std::map.
@@ -181,7 +183,7 @@ static std::string print_exp(std::vector<int> &xs, const std::string &var) {
 	std::vector<int> available(1, 1);  // "1" if for starting with "x^1".
 	for (int y: xs) {
 		std::map<int, int> way = make_change(y, available);
-		code += " double " + var + std::to_string(y) + " = ";
+		code += " T " + var + std::to_string(y) + " = ";
 		bool flag = false;
 		for (const base_and_exp xp: way) {
 			if (flag)
@@ -195,6 +197,60 @@ static std::string print_exp(std::vector<int> &xs, const std::string &var) {
 		available.emplace_back(y);
 	}
 	return code;
+}
+
+
+// Use one decimal spelling for the native literals and for mpreal conversion.
+#define ECEF2GEO_TYPED_COEFFICIENTS \
+		"#include <type_traits>\n\n" \
+		"#ifndef ECEF2GEO_COEFFICIENT_VALUE_HPP\n" \
+		"#define ECEF2GEO_COEFFICIENT_VALUE_HPP\n" \
+		"namespace ecef2geo { namespace priv {\n" \
+		"template<class T> constexpr T coefficient_value(double binary64, long double extended, const char *decimal) {\n" \
+		"    if constexpr (std::is_same_v<T, double>)\n" \
+		"        return binary64;\n" \
+		"    else if constexpr (std::is_floating_point_v<T>)\n" \
+		"        return static_cast<T>(extended);\n" \
+		"    else\n" \
+		"        return T(decimal);\n" \
+		"}\n" \
+		"} }\n" \
+		"#endif\n\n" \
+		"// File-local macro. Undefined at the end of this header.\n" \
+		"#define POLY_C(T, value) ::ecef2geo::priv::coefficient_value<T>(value, value##L, #value)\n\n"
+
+static std::string coefficient_literal(mpfr_srcptr value) {
+	if (mpfr_zero_p(value))
+		return "0";
+	int digits = mpfr_get_str_ndigits(10, mpfr_get_prec(value));
+	std::vector<char> text(digits + 32);
+	mpfr_snprintf(text.data(), text.size(), "%.*RNe", digits - 1, value);
+	return std::string("POLY_C(T, ") + text.data() + ")";
+}
+
+// Keep order selection in the specialized structs so each body can be templated on T.
+static void print_prototype(FILE *file, const char *name, const char *orders,
+								 const char *indices, const char *params, const char *args) {
+	fprintf(file, "template<%s> struct %s_evaluator;\n"
+				  "template<%s, class T = double>\n"
+				  "inline T %s(%s) { return %s_evaluator<%s>::eval(%s); }\n",
+			orders, name, orders, name, params, name, indices, args);
+}
+
+static void print_evaluator(FILE *file, const char *name, const std::string &orders,
+								   const char *params, const std::string &body) {
+	fprintf(file, "template<> struct %s_evaluator<%s> { template<class T> static T eval(%s) {%s; } };\n",
+			name, orders.c_str(), params, body.c_str());
+}
+
+static std::string polynomial_body(std::vector<std::string> coefficients, const std::string &var,
+							  const std::string &prefix = "", const std::string &factor = "") {
+	std::vector<int> powers;
+	std::string polynomial = print_poly(coefficients, var, powers);
+	if (polynomial == "0")
+		return " return T(0)";
+	return prefix + print_exp(powers, var) + " return " +
+		   (factor.empty() ? polynomial : factor + " * (" + polynomial + ")");
 }
 
 #endif // ECEF2GEO_POLYNOMIAL_UTIL_EVAL_HPP

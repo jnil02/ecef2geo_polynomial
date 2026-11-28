@@ -5,6 +5,25 @@
 #ifndef ECEF2GEO_SIGMA2_HPP
 #define ECEF2GEO_SIGMA2_HPP
 
+#include <type_traits>
+
+#ifndef ECEF2GEO_COEFFICIENT_VALUE_HPP
+#define ECEF2GEO_COEFFICIENT_VALUE_HPP
+namespace ecef2geo { namespace priv {
+template<class T> constexpr T coefficient_value(double binary64, long double extended, const char *decimal) {
+    if constexpr (std::is_same_v<T, double>)
+        return binary64;
+    else if constexpr (std::is_floating_point_v<T>)
+        return static_cast<T>(extended);
+    else
+        return T(decimal);
+}
+} }
+#endif
+
+// File-local macro. Undefined at the end of this header.
+#define POLY_C(T, value) ::ecef2geo::priv::coefficient_value<T>(value, value##L, #value)
+
 namespace pteseries {
 
 namespace priv {
@@ -18,17 +37,21 @@ namespace priv {
  * @param d (phi-phi_c)^2.
  * @return Minimax approximation of sigma.
  */
-template<int L> inline double sigma(double d) = delete;  // Only allow provided specializations.
-template<> inline double sigma<0>(double d) { return 1.00000000000000000e+00; }
-template<> inline double sigma<1>(double d) { return 1.00000000000000000e+00; }
-template<> inline double sigma<2>(double d) { return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d; }
-template<> inline double sigma<3>(double d) { return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d; }
-template<> inline double sigma<4>(double d) { double d2 = d * d; return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d + 4.16666666666666667e-02 * d2; }
-template<> inline double sigma<5>(double d) { double d2 = d * d; return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d + 4.16666666666666667e-02 * d2; }
-template<> inline double sigma<6>(double d) { double d2 = d * d; return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d + (4.16666666666666667e-02 + -1.38888888888888889e-03 * d) * d2; }
-template<> inline double sigma<7>(double d) { double d2 = d * d; return 1.00000000000000000e+00 + -5.00000000000000000e-01 * d + (4.16666666666666667e-02 + -1.38888888888888889e-03 * d) * d2; }
+template<int L> struct sigma_evaluator;
+template<int L, class T = double>
+inline T sigma(T d) { return sigma_evaluator<L>::eval(d); }
+template<> struct sigma_evaluator<0> { template<class T> static T eval(T d) { return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00); } };
+template<> struct sigma_evaluator<1> { template<class T> static T eval(T d) { return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00); } };
+template<> struct sigma_evaluator<2> { template<class T> static T eval(T d) { return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d; } };
+template<> struct sigma_evaluator<3> { template<class T> static T eval(T d) { return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d; } };
+template<> struct sigma_evaluator<4> { template<class T> static T eval(T d) { T d2 = d * d; return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d + POLY_C(T, 4.1666666666666666666666666666666666666666666666666666666666680e-02) * d2; } };
+template<> struct sigma_evaluator<5> { template<class T> static T eval(T d) { T d2 = d * d; return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d + POLY_C(T, 4.1666666666666666666666666666666666666666666666666666666666680e-02) * d2; } };
+template<> struct sigma_evaluator<6> { template<class T> static T eval(T d) { T d2 = d * d; return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d + (POLY_C(T, 4.1666666666666666666666666666666666666666666666666666666666680e-02) + POLY_C(T, -1.3888888888888888888888888888888888888888888888888888888888888e-03) * d) * d2; } };
+template<> struct sigma_evaluator<7> { template<class T> static T eval(T d) { T d2 = d * d; return POLY_C(T, 1.0000000000000000000000000000000000000000000000000000000000000e+00) + POLY_C(T, -5.0000000000000000000000000000000000000000000000000000000000000e-01) * d + (POLY_C(T, 4.1666666666666666666666666666666666666666666666666666666666680e-02) + POLY_C(T, -1.3888888888888888888888888888888888888888888888888888888888888e-03) * d) * d2; } };
 
 }  // namespace pteseries
 }  // namespace priv
+
+#undef POLY_C
 
 #endif // ECEF2GEO_SIGMA2_HPP

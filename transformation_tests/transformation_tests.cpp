@@ -107,6 +107,50 @@ TEST_CASE("WGS84 constants use the requested MPFR precision") {
 	REQUIRE(mpfr::mpreal(constants.inv_f) == expected);
 }
 
+TEST_CASE("Float approximations evaluate typed coordinates") {
+	const xyz_t<float> ecef{303009.485f, 5636118.439f, 2979293.768f};
+	const lla_t<float> geo = ecef2geo::ecef2lla_asina<3,2,3,1,12,12>(ecef);
+	const nva_t<float> geo_fourier = ecef2geo::ecef2nvaf2<6,6,6,6,6>(ecef);
+	const xyz same_input{ecef.x, ecef.y, ecef.z};
+	const lla ref = ecef2lla(same_input);
+	const nva ref_fourier = ecef2nva(same_input);
+	test_lla({geo.lat, geo.lon, geo.alt}, ref, 5e-7, 2.0);
+	test_nva({{geo_fourier.n.x, geo_fourier.n.y, geo_fourier.n.z}, geo_fourier.alt},
+			 ref_fourier, 5e-7, 2.0);
+
+	const xyz_t<float> dateline{-6378137.0f, -0.0f, 0.0f};
+	const lla_t<float> geo_dateline = ecef2geo::ecef2lla_atana<3,2,3,1,12,12>(dateline);
+	REQUIRE(std::signbit(geo_dateline.lon));
+	REQUIRE(std::abs(geo_dateline.lon + M_PI) < 5e-7);
+}
+
+TEST_CASE("MPFR coefficients use the current working precision") {
+	using mpfr::mpreal;
+	struct RestorePrecision {
+		mp_prec_t bits = mpreal::default_prec;
+		~RestorePrecision() { mpreal::default_prec = bits; }
+	} restore_precision;
+
+	mpreal::default_prec = 64;
+	const mpreal low = ecef2geo::priv::xi<1>(mpreal(1));
+	REQUIRE(low.get_prec() == 64);
+
+	mpreal::default_prec = 96;
+	const mpreal high = ecef2geo::priv::xi<1>(mpreal(1));
+	REQUIRE(high.get_prec() == 96);
+	REQUIRE(high != low);
+	REQUIRE(high != mpreal(ecef2geo::priv::xi<1>(1.0)));
+
+	const xyz input{303009.485, 5636118.439, 2979293.768};
+	const xyz_t<mpreal> ecef{mpreal(input.x), mpreal(input.y), mpreal(input.z)};
+	const lla_t<mpreal> geo = ecef2geo::ecef2lla_asina<6,6,6,6,18,18>(ecef);
+	REQUIRE(geo.lat.get_prec() == 96);
+	REQUIRE(geo.lon.get_prec() == 96);
+	REQUIRE(geo.alt.get_prec() == 96);
+	test_lla({static_cast<double>(geo.lat), static_cast<double>(geo.lon),
+			  static_cast<double>(geo.alt)}, ecef2lla(input), 2e-15, 5e-9);
+}
+
 TEST_CASE("Transformation of ECEF to lla representation.") {
 	using ecef2geo::OMEGA_H_MIN;
 	using ecef2geo::OMEGA_H_MAX;

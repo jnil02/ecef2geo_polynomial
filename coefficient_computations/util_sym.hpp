@@ -10,9 +10,9 @@
 
 #include "util_eval.hpp"
 
-#include <iomanip>  // std::setprecision.
 #include <stdexcept>  // std::invalid_argument.
 #include <utility>
+#include <symengine/eval_mpfr.h>
 #include <symengine/expression.h>
 #include <symengine/functions.h>
 
@@ -198,16 +198,19 @@ inline CoefRange coeffs(const Expression &expr, const Expression &sym) {
 	return {expr, sym};
 }
 
-/** Generate a C-code evaluation schema from 2-var polynomial.
+/** Generate a C++ evaluation expression for a two-variable polynomial.
  *
  * @param expr The polynomial expression.
  * @param u Inner polynomial variable of expression.
  * @param v Outer polynomial variable of expression.
- * @return A C-code string representation for evaluating expr.
+ * @param subs Substitution for each symbolic coefficient.
+ * @param precision MPFR precision used to evaluate coefficients.
+ * @return C++ code for evaluating expr.
  */
 std::string gen_2var_poly(const Expression &expr, const Expression &u,
 						  const Expression &v,
-						  const std::function<Expression(Expression)> &subs) {
+						  const std::function<Expression(Expression)> &subs,
+						  mpfr_prec_t precision) {
 	std::vector<std::string> v_coefs_str;
 	std::vector<int> us;
 
@@ -219,22 +222,14 @@ std::string gen_2var_poly(const Expression &expr, const Expression &u,
 		for (const auto& uc : coeffs(v_coef, u)) {
 			Expression u_coef = subs(uc);
 
-			std::ostringstream s;
-			s << std::setprecision(17);
-			if (is_a_Number(*u_coef.get_basic())) {
-				// TODO(JO) It would be nice to use std::format but support is
-				//  so far limited.
-				//  https://stackoverflow.com/questions/554063/how-do-i-print-a-double-value-with-full-precision-using-cout
-				// s << std::format("{}", GiNaC::ex_to<GiNaC::numeric>(omega_u_coef).to_double());
-				double val = eval_double(u_coef);
-				// FIXME(JO) This does not ensure we get a decimal dot, i.e. a double constant.
-				s << val;
-			} else {
-				// Uncomment if non-numeric coefficients should be allowed.
-				// s << val;
+			if (!is_a_Number(*u_coef.get_basic()))
 				throw std::invalid_argument("Non-numeric coefficient.");
-			}
-			u_coefs_str.emplace_back(s.str());
+
+			mpfr_t value;
+			mpfr_init2(value, precision);
+			SymEngine::eval_mpfr(value, *u_coef.get_basic(), MPFR_RNDN);
+			u_coefs_str.emplace_back(coefficient_literal(value));
+			mpfr_clear(value);
 		}
 		std::string inner_coef = print_poly(u_coefs_str, "u", us);
 		v_coefs_str.emplace_back(inner_coef);
@@ -242,29 +237,8 @@ std::string gen_2var_poly(const Expression &expr, const Expression &u,
 	std::vector<int> vs;
 	std::string poly_str = print_poly(v_coefs_str, "v", vs);
 	if (poly_str == "0")
-		poly_str = "0.0";
+		poly_str = "T(0)";
 	return print_exp(us, "u") + print_exp(vs, "v") + " return " + poly_str;
-}
-
-/** Construct the actual C-function for a 2-var polynomial.
- *
- * @param N Summation index limit N.
- * @param M Summation index limit M.
- * @param expr_str Expression string for the polynomial.
- * @param signature C-function signature.
- * @return A complete C-code function definition for the polynomial.
- */
-static std::ostringstream
-expr2cfunc(int N, int M, const std::string &expr_str, const char *signature, const char *name) {
-	std::ostringstream func;
-	// TODO(JO) Using std::format would be preferable but support is so far
-	//  limited.
-	//  https://stackoverflow.com/questions/554063/how-do-i-print-a-double-value-with-full-precision-using-cout
-	char signature_str[512];  // 512 characters should always be enough.
-	std::sprintf(signature_str, signature, name, N, M);
-	func << std::string(signature_str);
-	func << expr_str << "; }" << std::endl;
-	return func;
 }
 
 #endif //ECEF2GEO_POLYNOMIAL_UTIL_SYM_HPP

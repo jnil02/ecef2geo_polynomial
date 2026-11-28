@@ -22,6 +22,7 @@
 #include <cstdint>  // int64_t, uint64_t
 #define _USE_MATH_DEFINES
 #include <cmath>  // std::copysign, std::sqrt, std::abs.
+#include <type_traits>
 
 // Make sure pi constants are defined. These should normally be defined in
 // cmath but in case they are not.
@@ -133,6 +134,72 @@ inline double atan2_approx(double y, double x) {
 	double _x = (_ya - _xa) / (_ya + _xa);
 	return M_PI * (double) offset +
 		   std::copysign(M_PI_4 + xi<N>(_x), *((double *) &xXORy));;
+}
+
+
+// Find a sign-bit operation by ADL for non-native scalar types. Legacy
+// MPLAPACK mpreal exposes sgn(), which returns the sign even for zero.
+template<class T>
+inline auto negative_sign(const T &value, int) -> decltype(signbit(value)) {
+	return signbit(value);
+}
+
+template<class T>
+inline bool negative_sign(const T &value, long) {
+	return sgn(value) < 0;
+}
+
+template<class T>
+inline bool negative_sign(const T &value) {
+	if constexpr (std::is_floating_point_v<T>)
+		return std::signbit(value);
+	else
+		return negative_sign(value, 0);
+}
+
+template<class T>
+inline T copy_approx_sign(const T &value, const T &sign) {
+	if constexpr (std::is_floating_point_v<T>) {
+		return std::copysign(value, sign);
+	} else {
+		using std::abs;
+		return negative_sign(sign) ? -abs(value) : abs(value);
+	}
+}
+
+template<class T>
+inline T approximation_pi() {
+	if constexpr (std::is_floating_point_v<T>)
+		return static_cast<T>(3.141592653589793238462643383279502884L);
+	else
+		return T("3.141592653589793238462643383279502884197169399375105820974944592307816406286");
+}
+
+template<int N, class T, std::enable_if_t<!std::is_same_v<T, double>, int> = 0>
+inline T asin_approx(T z) {
+	using std::abs;
+	using std::sqrt;
+	T x = abs(z);
+	return copy_approx_sign(approximation_pi<T>() / T(2) - sqrt(T(1) - x) * chi<N, T>(x), z);
+}
+
+template<int N, class T, std::enable_if_t<!std::is_same_v<T, double>, int> = 0>
+inline T atan_approx(T y, T x) {
+	using std::abs;
+	T abs_y = abs(y);
+	T reduced = (abs_y - x) / (abs_y + x);
+	return copy_approx_sign(approximation_pi<T>() / T(4) + xi<N, T>(reduced), y);
+}
+
+template<int N, class T, std::enable_if_t<!std::is_same_v<T, double>, int> = 0>
+inline T atan2_approx(T y, T x) {
+	using std::abs;
+	T abs_x = abs(x);
+	T abs_y = abs(y);
+	T angle = atan_approx<N, T>(abs_y, abs_x);
+	if (negative_sign(x))
+		angle = approximation_pi<T>() - angle;
+	return copy_approx_sign(angle, y);
 }
 
 }  // namespace priv

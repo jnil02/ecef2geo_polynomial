@@ -65,6 +65,7 @@ static const char *phi_preamble =
 		" */\n\n"
 		"#ifndef ECEF2GEO_PHI_HPP\n"
 		"#define ECEF2GEO_PHI_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *phi_proto =
 		"namespace priv {\n\n"
@@ -89,12 +90,11 @@ static const char *phi_proto =
 		" * @param u 1 / rho.\n"
 		" * @param v t^2.\n"
 		" * @return Minimax approximation of phi.\n"
-		" */\n"
-		"template<int N, int M> inline double phi(double u, double v) = delete;  // Only allow provided specializations.\n";
-static const char *phi_signature = "template<> inline double %s<%u,%u>(double u, double v) {";
+		" */\n";
 static const char *phi_postamble =
 		"\n}  // namespace priv\n"
 		"}  // namespace ecef2geo\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_PHI_HPP\n";
 
 static const char *h_preamble =
@@ -103,6 +103,7 @@ static const char *h_preamble =
 		" */\n\n"
 		"#ifndef ECEF2GEO_H_HPP\n"
 		"#define ECEF2GEO_H_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *h_proto =
 		"namespace priv {\n\n"
@@ -127,12 +128,11 @@ static const char *h_proto =
 		" * @param u 1 / rho.\n"
 		" * @param v t^2.\n"
 		" * @return Minimax approximation of h.\n"
-		" */\n"
-		"template<int N, int M> inline double h(double u, double v) = delete;  // Only allow provided specializations.\n";
-static const char *h_signature = "template<> inline double %s<%u,%u>(double u, double v) {";
+		" */\n";
 static const char *h_postamble =
 		"\n}  // namespace priv\n"
 		"}  // namespace ecef2geo\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // ECEF2GEO_H_HPP\n";
 
 
@@ -150,7 +150,7 @@ static const char *h_postamble =
  */
 
 // FIXME(JO) Write some struct with
-//  - File name, preamble, postamble, proto, signature
+//  - File name, preamble, postamble, proto
 //  - Lamda for the reference.
 //  - Lowest polynomial order
 //  - Lowest sin-power order
@@ -163,7 +163,6 @@ struct minimax_funcs {
 	std::string preamble;
 	std::string postamble;
 	std::string proto;
-	std::string signature;
 	std::string name;
 	int n_min;
 	std::function<sollya_obj_t(int)> ref;
@@ -229,7 +228,6 @@ int main(int argc, char** argv) {
 			.preamble   = phi_preamble,
 			.postamble  = phi_postamble,
 			.proto      = phi_proto,
-			.signature  = phi_signature,
 			.name       = "phi",
 			.n_min      = phi_n_min,
 			.ref        = [&phi_ref](int n) { return phi_ref[n]; },
@@ -241,7 +239,6 @@ int main(int argc, char** argv) {
 			.preamble   = h_preamble,
 			.postamble  = h_postamble,
 			.proto      = h_proto,
-			.signature  = h_signature,
 			.name       = "h",
 			.n_min      = h_n_min,
 			.ref        = [&h_ref](int n) { return h_ref[n]; },
@@ -260,6 +257,7 @@ int main(int argc, char** argv) {
 		fprintf(fp, "//constexpr double E2 = %.17e;\n\n", static_cast<double>(mp_e2()));
 		fprintf(fp, "//constexpr double A = %.17e;\n\n", static_cast<double>(mp_a()));
 		fprintf(fp, "%s", func.proto.c_str());
+		print_prototype(fp, func.name.c_str(), "int N, int M", "N, M", "T u, T v", "u, v");
 
 		// Order of the polynomial approximation, i.e. how many of the terms to use.
 		std::vector<std::vector<vec_mpfr>> minimax_all;
@@ -310,9 +308,8 @@ int main(int argc, char** argv) {
 				d *= SymEngine::Expression(SymEngine::real_mpfr(mc3));
 				SymEngine::mpfr_class mc2(multiprecision::data(func.offset));
 				d += SymEngine::Expression(SymEngine::real_mpfr(mc2));
-				std::string expr = gen_2var_poly(d, u, v, [](auto a) { return a; });
-				std::ostringstream om_func = expr2cfunc(n, M, expr, func.signature.c_str(), func.name.c_str());  // Generate a complete "C-function".
-				fprintf(fp, "%s", om_func.str().c_str());
+				print_evaluator(fp, func.name.c_str(), std::to_string(n) + "," + std::to_string(M),
+									  "T u, T v", gen_2var_poly(d, u, v, [](auto a) { return a; }, prec));
 			}
 		}
 		for (int M = 0; M <= M_MAX; ++M) {

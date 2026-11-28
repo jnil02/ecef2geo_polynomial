@@ -11,7 +11,7 @@
 #include "util_sym.hpp"
 #include "util_four.hpp"
 
-#include <cstdio> // std::sprintf.
+#include <cstdio>  // File output.
 #include <functional>  // std::function.
 #include <string>  // std::string, std::to_string.
 #include <utility>  // std::move.
@@ -21,7 +21,6 @@
 
 // Just get rid of some long type names.
 using time_point = std::chrono::steady_clock::time_point;
-using ostrstream = std::ostringstream;
 
 // Number of bits of precision in the computations.
 constexpr mp_prec_t prec = 200;
@@ -32,6 +31,7 @@ static const char *preamble =
 		" */\n\n"
 		"#ifndef POINT_TO_ELLIPSE_FOURIER_%s_HPP\n"
 		"#define POINT_TO_ELLIPSE_FOURIER_%s_HPP\n\n"
+		ECEF2GEO_TYPED_COEFFICIENTS
 		"namespace ecef2geo {\n\n";
 static const char *proto =
 		"namespace priv {\n\n"
@@ -45,12 +45,11 @@ static const char *proto =
 		" * @param u a / rho.\n"
 		" * @param v t^2.\n"
 		" * @return Minimax approximation of omega.\n"
-		" */\n"
-		"template<int N,int M> inline double %s(double u, double v) = delete;  // Only allow provided specializations.\n";
-static const char *signature = "template<> inline double %s<%u,%u>(double u, double v) {";
+		" */\n";
 static const char *postamble =
 		"\n}  // namespace\n"
 		"}  // namespace priv\n"
+		"\n#undef POLY_C\n"
 		"\n#endif // POINT_TO_ELLIPSE_FOURIER_%s_HPP\n";
 
 /** Struct for input parameters and results of Remez optimization.
@@ -145,7 +144,8 @@ int main(int argc, char** argv) {
 		fprintf(fp_omega, preamble, coef.name, coef.name);
 
 		// Write documentation and template function signatures.
-		fprintf(fp_omega, proto, coef.name);
+		fprintf(fp_omega, "%s", proto);
+		print_prototype(fp_omega, coef.name, "int N, int M", "N, M", "T u, T v", "u, v");
 
 		// Write the actual generated approximations.
 		SymEngine::Expression u("u"), v("v");
@@ -167,10 +167,9 @@ int main(int argc, char** argv) {
 						}
 					return u_coef.subs(sub_map);
 				};
-				// Replace coefficient symbols with values and generate literal expression. This includes the expressions for the exponents.
-				std::string expr = gen_2var_poly(om, u, v, subs);
-				ostrstream om_func = expr2cfunc(N, M, expr, signature, coef.name);  // Generate a complete "C-function".
-				fprintf(fp_omega, "%s", om_func.str().c_str());
+				// Write the expression with coefficients substituted.
+				print_evaluator(fp_omega, coef.name, std::to_string(N) + "," + std::to_string(M),
+									  "T u, T v", gen_2var_poly(om, u, v, subs, prec));
 			}
 
 		// Clean up.
