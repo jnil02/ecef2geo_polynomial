@@ -98,9 +98,10 @@ The transformations and the range-specific coefficients are provided and
 installed separately.
 
 **Transformations (header-only, range-agnostic).** Install them as a normal 
-header-only CMake package:
+header-only CMake package. `ECEF2GEO_BUILD_CODEGEN` defaults to `ON`. Set it
+to `OFF` when you only need the library or the checked-in coefficients.
 ```sh
-cmake -S . -B build
+cmake -S . -B build -DECEF2GEO_BUILD_CODEGEN=OFF
 cmake --install build          # optionally: --prefix <dir>
 ```
 A consuming project then uses them via
@@ -113,19 +114,22 @@ transformation headers are installed. The range-specific coefficients are not.
 
 **Coefficients (range-specific).** Because the approximations are optimized for 
 a specific altitude range -- there is no universal set -- the coefficients are 
-placed into the consuming project rather than installed system-wide. Both
-targets below are run from this project, pointing at a destination directory
-via `ECEF2GEO_COEF_DEST`:
+placed into the consuming project rather than installed system-wide. To copy
+the checked-in range of −5,000 to 100,000 m, use the header-only build above
+and set its destination.
+
 ```sh
-# Reuse the checked-in [-5000,100000]m set (no optimizer, no extra deps):
 cmake -S . -B build -DECEF2GEO_COEF_DEST=/path/to/your/project/coeffs
 cmake --build build --target copy_insource_coefficients
+```
 
-# Or optimize a fresh set for your own range (requires the coefficient
-# computation dependencies listed below):
-cmake -S . -B build -DECEF2GEO_COEF_DEST=/path/to/your/project/coeffs \
+To optimize a fresh set, configure a separate build directory with the
+coefficient computation dependencies installed.
+
+```sh
+cmake -S . -B build-codegen -DECEF2GEO_COEF_DEST=/path/to/your/project/coeffs \
       -DECEF2GEO_ALT_LO_LIMIT=-5000 -DECEF2GEO_ALT_HI_LIMIT=100000
-cmake --build build --target generate_coefficients
+cmake --build build-codegen --target generate_coefficients
 ```
 The transformation headers are coefficient-agnostic. The coefficient headers 
 must be included *before* them (otherwise a `#error` is raised). See 
@@ -137,6 +141,21 @@ the include order.
 which bundles the transformations with the checked-in [-5000,100000]m 
 coefficients -- handy for trying the library or running the tests without 
 installing or provisioning anything.
+
+## Transformation tests
+
+The tests use the checked-in common-range coefficients, the MPLAPACK MPFR
+backend, and the Catch2 v2 single header. Build and run them from the repository root.
+
+```sh
+cmake -S . -B build-tests -DBUILD_TESTING=ON
+cmake --build build-tests --target transformation_tests
+(cd build-tests && ctest --output-on-failure)
+```
+
+For a nonstandard Catch2 installation, set `ECEF2GEO_CATCH2_INCLUDE_DIR` to the
+directory containing `catch.hpp`. The test directory can also be configured
+as a standalone project with `cmake -S transformation_tests -B build-tests`.
 
 ## Coefficient computations and polynomial evaluation code generation
 
@@ -184,9 +203,10 @@ on the following libraries (license in parenthesis):
 1. [MPFR](https://www.mpfr.org/) 4.1 (LGPLv3) Basic multi precision number 
    representation.
 2. [MPLAPACK](https://github.com/nakatamaho/mplapack) 2.0.1 (2-clause 
-   BSD-style license) Multiprecision linear equation solver for the basic 
-   multiprecision Remez algorithm implementation used for computing the 
-   additive corrections.
+   BSD-style license) Supplies the MPFR C++ wrapper and the `Rgesv` solver for
+   the additive corrections. Install the headers and both MPFR libraries
+   (`mplapack_mpfr` and `mpblas_mpfr`) under one prefix. Set
+   `ECEF2GEO_MPLAPACK_ROOT` if CMake does not find that installation.
 3. [Sollya](https://www.sollya.org/) 8.0 (CeCILL-C) Remez algorithm 
    implementation used for computing the multiplicative corrections and the 
    trigonometric function approximations.

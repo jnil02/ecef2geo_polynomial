@@ -6,7 +6,7 @@
 
 #include "consts.hpp"
 
-#include <mpreal.h>
+#include <algorithm>
 #include <coefficients.hpp>
 
 

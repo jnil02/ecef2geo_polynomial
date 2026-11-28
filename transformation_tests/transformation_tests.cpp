@@ -13,23 +13,6 @@
 // bundles the checked-in common-range coefficient set with the transformations
 // for the tests.
 #include "../transformation_implementations/ecef2geo_default.hpp"
-// util_mpgeo.hpp is mpreal-variant-agnostic. The including translation unit must
-// provide the multiprecision backend (mpfr + an mpreal wrapper) and a small
-// compatibility shim (mpfr_set_mpreal, isnan/isinf, a 2-argument sum). Here we use
-// the mplapack mpreal and forward sum() to its 3-argument form. The codegen mains
-// carry their own copies of this shim for whichever mpreal they build against.
-#include <mpfr.h>
-#include <mplapack/mpreal.h>
-using namespace mpfr;
-inline void mpfr_set_mpreal(mpfr_ptr to, mpfr::mpreal &val) {
-	mpfr_ptr r_ptr(val);
-	mpfr_set(to, r_ptr, MPFR_RNDN);
-}
-inline bool isnan(const mpfr::mpreal &v) { return mpfr::_isnan(v); }
-inline bool isinf(const mpfr::mpreal &v) { return mpfr::_isinf(v); }
-inline mpfr::mpreal sum(const mpfr::mpreal tab[], unsigned long int n) {
-	return mpfr::sum(tab, n, MPFR_RNDN);
-}
 #include "../coefficient_computations/util_mpgeo.hpp"
 
 // Precision used for the multiprecision transformations.
@@ -114,6 +97,14 @@ static void test_nva(nva geo, nva ref, double margin_n, double margin_alt) {
 	REQUIRE(geo.n.y == Approx(ref.n.y).margin(margin_n));
 	REQUIRE(geo.n.z == Approx(ref.n.z).margin(margin_n));
 	REQUIRE(geo.alt == Approx(ref.alt).margin(margin_alt));
+}
+
+TEST_CASE("WGS84 constants use the requested MPFR precision") {
+	const wgs84_mpfr_constants &constants = util_mpgeo::mpfr_consts;
+	REQUIRE(mpfr_get_prec(constants.a) == prec);
+	REQUIRE(mpfr_get_prec(constants.inv_f) == prec);
+	const mpfr::mpreal expected("298.257223563", prec, 10, MPFR_RNDN);
+	REQUIRE(mpfr::mpreal(constants.inv_f) == expected);
 }
 
 TEST_CASE("Transformation of ECEF to lla representation.") {

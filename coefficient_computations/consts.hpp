@@ -4,12 +4,7 @@
 #ifndef ECEF2GEO_POLYNOMIAL_CONSTS_HPP
 #define ECEF2GEO_POLYNOMIAL_CONSTS_HPP
 
-#include <mpreal.h>
-
-// Set default precision once for your app (like mp.dps but in bits).
-inline void set_precision_bits(mpfr_prec_t bits) {
-	mpfr::mpreal::set_default_prec(bits);
-}
+#include "multiprecision.hpp"
 
 // WGS84 constants. Lazy evaluation such that set precision is respected.
 // The literal values are defined by the standard.

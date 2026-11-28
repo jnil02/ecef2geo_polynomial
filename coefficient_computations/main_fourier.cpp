@@ -17,7 +17,6 @@
 #include <utility>  // std::move.
 #include <vector>  // std::vector, std::begin, std::end.
 #include <chrono>  // For measuring elapsed time.
-#include <mpreal.h>  // mpfr::mpreal type.
 #include <symengine/real_mpfr.h>  // SymEngine::mpfr_class.
 
 // Just get rid of some long type names.
@@ -102,7 +101,7 @@ struct coef_structs {
 
 int main(int argc, char** argv) {
 	set_codegen_folder_from_args(argc, argv);
-	set_precision_bits(prec);
+	multiprecision::set_default_precision(prec);
 
 	// Generate coefficient symbols to use in the symbolic polynomials.
 	SymEngine::Expression syms[N_MAX + 1][M_MAX + 1];
@@ -152,7 +151,7 @@ int main(int argc, char** argv) {
 		SymEngine::Expression u("u"), v("v");
 		for (int N = 0; N <= N_MAX; ++N)
 			for (int M = 0; M <= M_MAX; ++M) {
-				SymEngine::mpfr_class mc(coef.o.mpfr_ptr());
+				SymEngine::mpfr_class mc(multiprecision::data(coef.o));
 				SymEngine::Expression a0 = SymEngine::Expression(SymEngine::real_mpfr(mc));
 				SymEngine::Expression om = a0 + SymEngine::expand(double_power_series(N, M, u, v, coef.n_min, coef.k_min, syms));  // Plain symbolic double sum.
 				// Lambda for substituting symbolic coefficients in expression.
@@ -161,7 +160,8 @@ int main(int argc, char** argv) {
 					for (int n = coef.n_min; n <= N; ++n)
 						for (int m = coef.k_min; m <= M; ++m) {
 							// Construct a SymEngine object directly from the mpreal coefficient.
-							SymEngine::mpfr_class mc(coef.coef(n,m).mpfr_ptr());
+							mpfr::mpreal coefficient = coef.coef(n,m);
+							SymEngine::mpfr_class mc(multiprecision::data(coefficient));
 							SymEngine::RCP<const SymEngine::Basic> mp_basic = SymEngine::real_mpfr(mc);
 							sub_map[syms[n][m].get_basic()] = mp_basic;
 						}

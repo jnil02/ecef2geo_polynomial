@@ -11,9 +11,7 @@
 #include <functional>  // std::function.
 #include <cmath>  // std::sqrt, std::pow.
 
-// Note this file assumes either of below has been included.
-//#include <mplapack/mpreal.h>
-//#include <mpreal.h>
+#include "multiprecision.hpp"
 
 using namespace mpfr;
 
@@ -86,7 +84,7 @@ itp_mpreal(std::function<mpreal(const mpreal &)> &f, mpreal a, mpreal b,
 	}
 
 	// Check that f(a) and f(b) are finite.
-	if (isinf(ya) || isnan(ya) || isinf(yb) || isnan(yb)) {
+	if (mpfr::_isinf(ya) || mpfr::_isnan(ya) || mpfr::_isinf(yb) || mpfr::_isnan(yb)) {
 		fprintf(stderr, "f(a) and f(b) must be finite.");
 		return NAN;
 	}

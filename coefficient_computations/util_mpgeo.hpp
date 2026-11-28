@@ -9,17 +9,13 @@
  *
  * NOTE, ANYONE INCLUDING THIS FILE SHOULD ADD:
  *
- *   wgs84_mpfr_constants util_geo::mpfr_consts = wgs84_mpfr_constants(prec);
+ *   wgs84_mpfr_constants util_mpgeo::mpfr_consts(prec);
  *
  * TO INITIALIZE THE MPFR CONSTANTS TO SOME APPROPRIATE VALUE. THE ARGUMENT prec
  * IS THE DESIRED PRECISION.
  */
 
-// Note this file assumes that
-//#include <mpfr.h>
-// and either of below has been included.
-//#include <mplapack/mpreal.h>
-//#include <mpreal.h>
+#include "multiprecision.hpp"
 
 #include <functional>  // std::functional.
 
@@ -79,8 +75,10 @@ struct wgs84_mpfr_constants {
 		// To use GRS 80, instead use "298.257222100882711243" for the inverse
 		// flattening. (Or better, compute it will full precision from the
 		// underlying constants of GRS 80.)
-		mpfr_init_set_str(a, "6378137.0", 10, MPFR_RNDN);
-		mpfr_init_set_str(inv_f, "298.257223563", 10, MPFR_RNDN);
+		mpfr_init2(a, prec);
+		mpfr_set_str(a, "6378137.0", 10, MPFR_RNDN);
+		mpfr_init2(inv_f, prec);
+		mpfr_set_str(inv_f, "298.257223563", 10, MPFR_RNDN);
 
 		mpfr_init2(a2, prec);
 		mpfr_mul(a2, a, a, MPFR_RNDN);
@@ -630,9 +628,9 @@ struct util_mpgeo {
 		mpfr_init2(ecef.y, prec);
 		mpfr_init2(ecef.z, prec);
 
-		mpfr_set_mpreal(ecef.x, r);
+		mpfr_set(ecef.x, multiprecision::data(r), MPFR_RNDN);
 		mpfr_set_d(ecef.y, 0.0, MPFR_RNDN);
-		mpfr_set_mpreal(ecef.z, z);
+		mpfr_set(ecef.z, multiprecision::data(z), MPFR_RNDN);
 
 		// Using a transformation for only latitude/altitude made this code
 		// run roughly 20% faster. It was judged not to be worse it.
@@ -678,9 +676,9 @@ struct util_mpgeo {
 		mpfr_init2(ecef.y, prec);
 		mpfr_init2(ecef.z, prec);
 
-		mpfr_set_mpreal(ecef.x, r);
+		mpfr_set(ecef.x, multiprecision::data(r), MPFR_RNDN);
 		mpfr_set_d(ecef.y, 0.0, MPFR_RNDN);
-		mpfr_set_mpreal(ecef.z, z);
+		mpfr_set(ecef.z, multiprecision::data(z), MPFR_RNDN);
 
 		// Using a transformation for only latitude/altitude made this code
 		// run roughly 20% faster. It was judged not to be worse it.
@@ -749,7 +747,7 @@ struct util_mpgeo {
 		}
 		mpreal integral;
 		integral.set_prec(prec);
-		integral = sum(vals, N + 1);
+		integral = mpfr::sum(vals, N + 1, MPFR_RNDN);
 
 		delete[] lats;
 		delete[] ws;

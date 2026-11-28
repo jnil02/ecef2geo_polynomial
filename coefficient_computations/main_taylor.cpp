@@ -12,7 +12,7 @@
 #include <vector>  // std::vector.
 #include <ostream>  // std::endl.
 #include <string>  // std::basic_string
-#include <mpreal.h>  // mpfr::mpreal type.
+#include "multiprecision.hpp"
 
 using mpfr::mpreal;
 
@@ -99,17 +99,16 @@ inline long powm1(long n) {
 	return 1L - ((n & 1L) << 1);
 }
 
-inline std::string to_scientific_string(const mpreal &x, int digits) {
-	std::ostringstream ss;
-	ss.precision(digits);
-	ss << std::scientific << x;
-	return ss.str();
+inline std::string to_scientific_string(mpreal &x, int digits) {
+	char text[64];
+	mpfr_snprintf(text, sizeof(text), "%.*RNe", digits, multiprecision::data(x));
+	return text;
 }
 
 
 int main(int argc, char** argv) {
 	set_codegen_folder_from_args(argc, argv);
-	mpfr::mpreal::set_default_prec(prec);
+	multiprecision::set_default_precision(prec);
 
 	int sig_digits = 17;  // Significant digits of double.
 

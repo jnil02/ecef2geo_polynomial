@@ -194,7 +194,7 @@ remez(int nr_terms, sollya_obj_t &terms, sollya_obj_t &f, sollya_obj_t &range) {
 static void pot_scaling(int n0, std::vector<mpfr_ptr> &vec, mpfr_ptr a)
 {
 	mpfr_t p;
-	mpfr_init(p);
+	mpfr_init2(p, mpfr_get_prec(a));
 	for (size_t i = 0; i < vec.size(); ++i) {
 		mpfr_pow_ui(p, a, i + n0, MPFR_RNDN);
 		mpfr_mul(vec[i], vec[i], p, MPFR_RNDN);

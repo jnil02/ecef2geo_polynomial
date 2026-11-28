@@ -8,124 +8,8 @@
 cmake_minimum_required(VERSION 3.12)
 project(ecef2geo_polynomial CXX)
 
-set(CMAKE_CXX_STANDARD 23)  # At least 17 required.
-set(CMAKE_CXX_FLAGS -O3)
-
-include(CheckCXXCompilerFlag)
-CHECK_CXX_COMPILER_FLAG("-march=native" COMPILER_SUPPORTS_MARCH_NATIVE)
-if(COMPILER_SUPPORTS_MARCH_NATIVE)
-    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=native")
-endif()
-
-add_executable(main_trigonometric
-        coefficient_computations/main_trigonometric.cpp
-        )
-target_link_libraries(main_trigonometric
-        mpfr
-        sollya
-        )
-
-add_executable(main_multiplicative
-        coefficient_computations/main_multiplicative.cpp
-        )
-target_link_libraries(main_multiplicative
-        mpfr
-        sollya
-        )
-
-add_executable(main_additive
-        coefficient_computations/main_additive.cpp
-        )
-target_link_libraries(main_additive
-        mpfr
-        mplapack_mpfr
-        mpblas_mpfr
-        tbb  # For std::execution::par
-        symengine
-        gmp
-        )
-
-add_executable(main_fourier
-        coefficient_computations/main_fourier.cpp
-        )
-target_link_libraries(main_fourier
-        mpfr
-        ptecoef  # From the https://github.com/jnil02/point2ellipse_series repo.
-        symengine
-        gmp
-        )
-
-add_executable(main_taylor
-        coefficient_computations/main_taylor.cpp
-        )
-target_link_libraries(main_taylor
-        mpfr
-        )
-
-add_executable(main_additive_inv
-        coefficient_computations/main_additive_inv.cpp
-        )
-target_link_libraries(main_additive_inv
-        mpfr
-        ptecoef  # From the https://github.com/jnil02/point2ellipse_series repo.
-        symengine
-        gmp
-        sollya
-        )
-
-# ===========================================================================
-# Operating-range / degree-limit configuration for coefficient generation.
-#
-# The approximations are optimized for a SPECIFIC altitude range -- there is no
-# universal set. Override these per range when generating, e.g.:
-#   cmake -DECEF2GEO_ALT_LO_LIMIT=-10000 -DECEF2GEO_ALT_HI_LIMIT=500000 ...
-# A blank value keeps the header default (the "common" range) in settings.hpp.
-# ===========================================================================
-set(ECEF2GEO_ALT_REFERENCE "" CACHE STRING "Altitude reference h_0 [m from Earth center] (blank = default 0.0)")
-set(ECEF2GEO_ALT_LO_LIMIT  "" CACHE STRING "Lower altitude limit [m] (blank = default -5000)")
-set(ECEF2GEO_ALT_HI_LIMIT  "" CACHE STRING "Upper altitude limit [m] (blank = default 100000)")
-set(ECEF2GEO_N_MAX "" CACHE STRING "Max N index (blank = default 8)")
-set(ECEF2GEO_M_MAX "" CACHE STRING "Max M index (blank = default 6)")
-set(ECEF2GEO_L_MAX "" CACHE STRING "Max L index (blank = default 8)")
-
-set(_ecef2geo_codegen_targets
-        main_trigonometric main_multiplicative main_additive
-        main_fourier main_taylor main_additive_inv)
-foreach(_t ${_ecef2geo_codegen_targets})
-    foreach(_v ALT_REFERENCE ALT_LO_LIMIT ALT_HI_LIMIT N_MAX M_MAX L_MAX)
-        if(NOT "${ECEF2GEO_${_v}}" STREQUAL "")
-            target_compile_definitions(${_t} PRIVATE "ECEF2GEO_${_v}=${ECEF2GEO_${_v}}")
-        endif()
-    endforeach()
-endforeach()
-
-# ===========================================================================
-# Installable, header-only library of the generic transformations.
-#
-# This installs ONLY the generic transformation headers. A user installs this
-# normally (e.g. system-wide) and supplies its own range-specific coefficients
-# in-tree (see the generate_coefficients / copy_insource_coefficients targets
-# below and the nilsson.hpp pattern in the ecef2geo_benchmark project).
-# ===========================================================================
-include(GNUInstallDirs)
-add_library(ecef2geo_polynomial INTERFACE)
-add_library(ecef2geo_polynomial::ecef2geo_polynomial ALIAS ecef2geo_polynomial)
-target_include_directories(ecef2geo_polynomial INTERFACE
-        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-
-# ecef2geo_reference.hpp is only for internal usage is is not included.
-set(_ecef2geo_transformation_headers
-        transformation_implementations/coordinate_structs.hpp
-        transformation_implementations/ecef2geo_trigonometric.hpp
-        transformation_implementations/ecef2geo_polynomial.hpp
-        transformation_implementations/ecef2geo_fourier.hpp)
-install(FILES ${_ecef2geo_transformation_headers}
-        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ecef2geo)
-install(TARGETS ecef2geo_polynomial EXPORT ecef2geo_polynomialTargets)
-install(EXPORT ecef2geo_polynomialTargets
-        NAMESPACE ecef2geo_polynomial::
-        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ecef2geo_polynomial
-        FILE ecef2geo_polynomialConfig.cmake)
+option(ECEF2GEO_BUILD_CODEGEN "Build the coefficient generators" ON)
+option(BUILD_TESTING "Build the transformation tests" OFF)
 
 # ===========================================================================
 # Range-specific coefficient targets.
@@ -154,20 +38,152 @@ set(ECEF2GEO_COEF_DEST
         "${CMAKE_CURRENT_SOURCE_DIR}/transformation_implementations/generated"
         CACHE PATH "Destination directory for range-specific coefficient headers (default: the in-source generated/ folder)")
 
-# Optimize a fresh coefficient set for the configured range into ECEF2GEO_COEF_DEST.
-# With the default destination, this overwrites the in-source generated/ folder.
-add_custom_target(generate_coefficients
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${ECEF2GEO_COEF_DEST}"
-        COMMAND ${CMAKE_COMMAND} -E echo "Optimizing a fresh coefficient set into ${ECEF2GEO_COEF_DEST} for the configured range (ECEF2GEO_ALT_* cache variables). With the default destination this overwrites the in-source generated/ folder."
-        COMMAND $<TARGET_FILE:main_trigonometric> "${ECEF2GEO_COEF_DEST}"
-        COMMAND $<TARGET_FILE:main_multiplicative> "${ECEF2GEO_COEF_DEST}"
-        COMMAND $<TARGET_FILE:main_additive> "${ECEF2GEO_COEF_DEST}"
-        COMMAND $<TARGET_FILE:main_taylor> "${ECEF2GEO_COEF_DEST}"
-        COMMAND $<TARGET_FILE:main_fourier> "${ECEF2GEO_COEF_DEST}"
-        COMMAND $<TARGET_FILE:main_additive_inv> "${ECEF2GEO_COEF_DEST}"
-        DEPENDS ${_ecef2geo_codegen_targets}
-        VERBATIM
-        USES_TERMINAL)
+if(ECEF2GEO_BUILD_CODEGEN)
+    include(cmake/Multiprecision.cmake)
+
+    set(CMAKE_CXX_STANDARD 23)  # At least 17 required.
+    set(CMAKE_CXX_FLAGS -O3)
+
+    include(CheckCXXCompilerFlag)
+    CHECK_CXX_COMPILER_FLAG("-march=native" COMPILER_SUPPORTS_MARCH_NATIVE)
+    if(COMPILER_SUPPORTS_MARCH_NATIVE)
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=native")
+    endif()
+
+    add_executable(main_trigonometric
+            coefficient_computations/main_trigonometric.cpp
+            )
+    target_link_libraries(main_trigonometric
+            "${ECEF2GEO_MPFR_LIBRARY}"
+            sollya
+            )
+
+    target_include_directories(main_trigonometric PRIVATE
+            "${ECEF2GEO_MPFR_INCLUDE_DIR}" "${ECEF2GEO_GMP_INCLUDE_DIR}")
+
+    add_executable(main_multiplicative
+            coefficient_computations/main_multiplicative.cpp
+            )
+    target_link_libraries(main_multiplicative
+            ecef2geo_multiprecision
+            sollya
+            )
+
+    add_executable(main_additive
+            coefficient_computations/main_additive.cpp
+            )
+    target_link_libraries(main_additive
+            ecef2geo_multiprecision
+            tbb  # For std::execution::par
+            symengine
+            )
+
+    add_executable(main_fourier
+            coefficient_computations/main_fourier.cpp
+            )
+    target_link_libraries(main_fourier
+            ecef2geo_multiprecision
+            ptecoef  # From the https://github.com/jnil02/point2ellipse_series repo.
+            symengine
+            )
+
+    add_executable(main_taylor
+            coefficient_computations/main_taylor.cpp
+            )
+    target_link_libraries(main_taylor
+            ecef2geo_multiprecision
+            )
+
+    add_executable(main_additive_inv
+            coefficient_computations/main_additive_inv.cpp
+            )
+    target_link_libraries(main_additive_inv
+            ecef2geo_multiprecision
+            ptecoef  # From the https://github.com/jnil02/point2ellipse_series repo.
+            symengine
+            sollya
+            )
+
+    # ===========================================================================
+    # Operating-range / degree-limit configuration for coefficient generation.
+    #
+    # The approximations are optimized for a SPECIFIC altitude range -- there is no
+    # universal set. Override these per range when generating, e.g.:
+    #   cmake -DECEF2GEO_ALT_LO_LIMIT=-10000 -DECEF2GEO_ALT_HI_LIMIT=500000 ...
+    # A blank value keeps the header default (the "common" range) in settings.hpp.
+    #
+    # Provenance note. The benchmark manuscript (arXiv:2405.06572) was produced with
+    # the range [-5000, 32000] m. The current default below is [-5000, 100000] m.
+    # Coefficients -- and anything derived from their error behaviour, such as the
+    # ecef2geo benchmark's "comb" order-combination selections -- are range-specific,
+    # so reproducing the manuscript results requires regenerating at the 32 km range.
+    # ===========================================================================
+    set(ECEF2GEO_ALT_REFERENCE "" CACHE STRING "Altitude reference h_0 [m from Earth center] (blank = default 0.0)")
+    set(ECEF2GEO_ALT_LO_LIMIT  "" CACHE STRING "Lower altitude limit [m] (blank = default -5000)")
+    set(ECEF2GEO_ALT_HI_LIMIT  "" CACHE STRING "Upper altitude limit [m] (blank = default 100000)")
+    set(ECEF2GEO_N_MAX "" CACHE STRING "Max N index (blank = default 8)")
+    set(ECEF2GEO_M_MAX "" CACHE STRING "Max M index (blank = default 6)")
+    set(ECEF2GEO_L_MAX "" CACHE STRING "Max L index (blank = default 8)")
+
+    set(_ecef2geo_codegen_targets
+            main_trigonometric main_multiplicative main_additive
+            main_fourier main_taylor main_additive_inv)
+    foreach(_t ${_ecef2geo_codegen_targets})
+        foreach(_v ALT_REFERENCE ALT_LO_LIMIT ALT_HI_LIMIT N_MAX M_MAX L_MAX)
+            if(NOT "${ECEF2GEO_${_v}}" STREQUAL "")
+                target_compile_definitions(${_t} PRIVATE "ECEF2GEO_${_v}=${ECEF2GEO_${_v}}")
+            endif()
+        endforeach()
+    endforeach()
+
+    # Optimize a fresh coefficient set for the configured range into ECEF2GEO_COEF_DEST.
+    # With the default destination, this overwrites the in-source generated/ folder.
+    add_custom_target(generate_coefficients
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${ECEF2GEO_COEF_DEST}"
+            COMMAND ${CMAKE_COMMAND} -E echo "Optimizing a fresh coefficient set into ${ECEF2GEO_COEF_DEST} for the configured range (ECEF2GEO_ALT_* cache variables). With the default destination this overwrites the in-source generated/ folder."
+            COMMAND $<TARGET_FILE:main_trigonometric> "${ECEF2GEO_COEF_DEST}"
+            COMMAND $<TARGET_FILE:main_multiplicative> "${ECEF2GEO_COEF_DEST}"
+            COMMAND $<TARGET_FILE:main_additive> "${ECEF2GEO_COEF_DEST}"
+            COMMAND $<TARGET_FILE:main_taylor> "${ECEF2GEO_COEF_DEST}"
+            COMMAND $<TARGET_FILE:main_fourier> "${ECEF2GEO_COEF_DEST}"
+            COMMAND $<TARGET_FILE:main_additive_inv> "${ECEF2GEO_COEF_DEST}"
+            DEPENDS ${_ecef2geo_codegen_targets}
+            VERBATIM
+            USES_TERMINAL)
+endif()
+
+if(BUILD_TESTING)
+    enable_testing()
+    add_subdirectory(transformation_tests)
+endif()
+
+# ===========================================================================
+# Installable, header-only library of the generic transformations.
+#
+# This installs ONLY the generic transformation headers. A user installs this
+# normally (e.g. system-wide) and supplies its own range-specific coefficients
+# in-tree (see the generate_coefficients / copy_insource_coefficients targets
+# and the nilsson.hpp pattern in the ecef2geo benchmark).
+# ===========================================================================
+include(GNUInstallDirs)
+add_library(ecef2geo_polynomial INTERFACE)
+add_library(ecef2geo_polynomial::ecef2geo_polynomial ALIAS ecef2geo_polynomial)
+target_include_directories(ecef2geo_polynomial INTERFACE
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+
+# ecef2geo_reference.hpp is only for internal usage is is not included.
+set(_ecef2geo_transformation_headers
+        transformation_implementations/coordinate_structs.hpp
+        transformation_implementations/ecef2geo_trigonometric.hpp
+        transformation_implementations/ecef2geo_polynomial.hpp
+        transformation_implementations/ecef2geo_fourier.hpp)
+install(FILES ${_ecef2geo_transformation_headers}
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/ecef2geo)
+install(TARGETS ecef2geo_polynomial EXPORT ecef2geo_polynomialTargets)
+install(EXPORT ecef2geo_polynomialTargets
+        NAMESPACE ecef2geo_polynomial::
+        DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/ecef2geo_polynomial
+        FILE ecef2geo_polynomialConfig.cmake)
 
 # The canonical set of coefficient headers a current generation produces (i.e.
 # what generate_coefficients writes). Listed explicitly so the copy below does

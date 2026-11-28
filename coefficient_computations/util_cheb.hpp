@@ -9,9 +9,10 @@
  * polynomials coefficients are represented by mpreal numbers.
  */
 
-// Note this file assumes either of below has been included.
-//#include <mplapack/mpreal.h>
-//#include <mpreal.h>
+#include "multiprecision.hpp"
+
+#include <cstdio>
+#include <functional>
 
 using namespace mpfr;
 

@@ -41,8 +41,9 @@
  *                      for which the algorithm terminates.
  * @param max_iter Maximum number of iteration until termination.
  * @param prec Precision of the arithmetics.
+ * @return Zero if the linear solves succeeded, or the Rgesv error code.
  */
-void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
+mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 		   const mpreal &h, const mpreal &lo, const mpreal &hi,
 		   const mpreal &rel_err_limit, int max_iter, mp_prec_t prec) {
 
@@ -84,7 +85,7 @@ void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	extrema[N] = lo;
 
 	mplapackint _n = N + 1;
-	mplapackint info;
+	mplapackint info = 0;
 
 	mpreal mae;
 	mae.set_prec(prec);
@@ -97,7 +98,7 @@ void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	for (int i = 0; i < max_iter; ++i) {
 
 		// These values have to be written every time since A is used for
-		// output LD-decomposition in dgesv.
+		// the LU factorization returned by Rgesv.
 		for (int j = 0; j < N + 1; ++j)
 			A[j + N * (N + 1)] = j % 2 ? 1 : -1;
 
@@ -113,6 +114,8 @@ void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 
 		// Solve the linear equation system.
 		Rgesv(_n, (mplapackint) 1, A, _n, ipiv, b, _n, info);
+		if (info != 0)
+			break;
 
 		// Copy the new coefficients, ignoring the last "E".
 		for (int j = 0; j < N; ++j)
@@ -156,7 +159,8 @@ void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	}
 
 	// Convert back to monomial polynomial basis.
-	cheb2mono(c, c, N, prec);
+	if (info == 0)
+		cheb2mono(c, c, N, prec);
 
 	delete[] x;
 	delete[] A;
@@ -166,6 +170,7 @@ void remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	delete[] extrema;
 	delete[] res;
 	delete[] ipiv;
+	return info;
 }
 
 #endif // ECEF2GEO_POLYNOMIAL_REMEZ_MP_HPP

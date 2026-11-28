@@ -8,23 +8,6 @@
  * files.
  */
 
-// Include these first since they are needed in subsequent includes.
-// Included such that we can switch between mpreal.h and mplapack/mpreal.h.
-
-#include <mpfr.h>
-#include <mplapack/mpreal.h>
-// ***** To handle inconsistencies between mplapack/mpreal.h and mpreal.h *****
-void mpfr_set_mpreal(mpfr_ptr to, mpfr::mpreal &val) {
-		mpfr_ptr r_ptr(val);
-		mpfr_set(to, r_ptr, MPFR_RNDN);
-}
-inline bool isnan    (const mpfr::mpreal& v){    return mpfr::_isnan(v);    }
-inline bool isinf    (const mpfr::mpreal& v){    return mpfr::_isinf(v);    }
-inline mpfr::mpreal sum(const mpfr::mpreal tab[], unsigned long int n) {
-	return mpfr::sum(tab, n, MPFR_RNDN);
-}
-// ****************************************************************************
-
 #include "settings.hpp"
 #include "util_mpgeo.hpp"
 #include "util_sym.hpp"
@@ -124,6 +107,8 @@ struct coef_struct {
 	std::function<mpfr::mpreal(const mpfr::mpreal &)> f;
 	mpfr::mpreal *coefs;  // Pointer to the coefficients.
 
+	mplapackint solve_info = 0;
+
 	// Just for initializing the array.
 	coef_struct() : n(-1), M(-1), c('x'), f(nullptr), coefs(nullptr) {}
 
@@ -145,6 +130,7 @@ struct coef_struct {
 		c = other.c;
 		f = std::move(other.f);
 		coefs = other.coefs;
+		solve_info = other.solve_info;
 		other.coefs = nullptr;  // Such that destructor does not free memory.
 	}
 
@@ -156,6 +142,7 @@ struct coef_struct {
 			f = std::move(other.f);
 		delete[] coefs;
 		coefs = other.coefs;
+		solve_info = other.solve_info;
 		other.coefs = nullptr;  // Such that destructor does not free memory.
 		return *this;
 	}
@@ -168,13 +155,7 @@ struct coef_struct {
 
 int main(int argc, char** argv) {
 	set_codegen_folder_from_args(argc, argv);
-	// TODO(JO) This should not be required. The precision of the arithmetics is
-	//  specified everywhere but in mpreal.h on line 1897, in
-	//  "inline mpreal::mpreal(const mpreal &u)" the precision is taken from
-	//  default_prec. This seems like a bug or at least like a weird policy.
-	//  This behaviour is at least in contrast to that of gmpxx.h. However, to
-	//  handle this case, the default precision is set here.
-	mpreal::default_prec = prec;
+	multiprecision::set_default_precision(prec);
 
 	// Reference radius.
 	mpreal h_0 = mpreal(ALT_REFERENCE, prec);
@@ -248,10 +229,18 @@ int main(int argc, char** argv) {
 	std::for_each(
 			std::execution::par,
 			std::begin(coefsIO), std::end(coefsIO),
-			[&h, &lo, &hi](const coef_struct &val) {
-				remez(val.coefs, val.M + 1, val.f, h, lo, hi, REL_ERR_MAX,
-					  ITER_MAX, prec);
+			[&h, &lo, &hi](coef_struct &val) {
+				val.solve_info = remez(val.coefs, val.M + 1, val.f, h, lo, hi,
+									   REL_ERR_MAX, ITER_MAX, prec);
 			});
+	for (const coef_struct &val : coefsIO) {
+		if (val.solve_info != 0) {
+			std::cerr << "Rgesv failed for additive correction " << val.c
+					  << " (n=" << val.n << ", M=" << val.M
+					  << ", info=" << val.solve_info << ")\n";
+			return 1;
+		}
+	}
 
 	// Display how long the computations took.
 	time_point end = std::chrono::steady_clock::now();

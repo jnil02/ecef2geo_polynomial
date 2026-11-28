@@ -27,31 +27,10 @@
  * Minimax approximations are computed with Sollya and exported to header files.
  */
 
-// Include these first since they are needed in subsequent includes.
-// Included such that we can switch between mpreal.h and mplapack/mpreal.h.
-
-// Defines to give an expected behaviour of mpfr.h for mpreal.h.
-#define MPFR_USE_NO_MACRO
-#define MPFR_USE_INTMAX_T
-#include <cstdint>  // Required for mpreal.h. when mpfr is included first.
-#include <mpfr.h>
-#include <mpreal.h>
-
 #include "util_four.hpp"
 #include "util_sym.hpp"
 #include <symengine/expression.h>
 #include <symengine/real_mpfr.h>  // SymEngine::mpfr_class.
-
-// ***** To handle inconsistencies between mplapack/mpreal.h and mpreal.h *****
-void mpfr_set_mpreal(mpfr_ptr to, mpfr::mpreal &val) {
-	mpfr_set(to, val.mpfr_ptr(), MPFR_RNDN);
-}
-inline mpfr::mpreal sum(const mpfr::mpreal tab[], unsigned long int n) {
-	int status;
-	return mpfr::sum(tab, n, status, mpfr::mpreal::get_default_rnd());
-}
-// ****************************************************************************
-
 
 #include "settings.hpp"
 #include "util_eval.hpp"
@@ -195,6 +174,7 @@ struct minimax_funcs {
 
 int main(int argc, char** argv) {
 	set_codegen_folder_from_args(argc, argv);
+	multiprecision::set_default_precision(prec);
 
 //	mpreal VARRHO_MIN(0);
 //	mpreal VARRHO_MIN(0.5);
@@ -215,8 +195,8 @@ int main(int argc, char** argv) {
 
 	// Minimax approximation arguments.
 	sollya_obj_t range, low, high;
-	low = sollya_lib_parse_string(VARRHO_MIN.toString().c_str());
-	high = sollya_lib_parse_string(VARRHO_MAX.toString().c_str());
+	low = sollya_lib_constant(multiprecision::data(VARRHO_MIN));
+	high = sollya_lib_constant(multiprecision::data(VARRHO_MAX));
 	range = sollya_lib_range(low, high);
 
 	// Generate reference functions for coefficients.
@@ -226,20 +206,20 @@ int main(int argc, char** argv) {
 	for (int n = phi_n_min; n <= N_MAX; ++n) {
 		phi_ref[n] = SOLLYA_CONST_SI64(0);
 		for (int k = 1; k <= M_MAX + 4; ++k) {
+			mpreal coefficient = d_phi(n, k);
+			sollya_obj_t constant = sollya_lib_constant(multiprecision::data(coefficient));
 			phi_ref[n] = SOLLYA_ADD(phi_ref[n],
-									  SOLLYA_MUL(sollya_lib_parse_string(
-														 d_phi(n, k).toString().c_str()),
-												 SOLLYA_POW(SOLLYA_X_,
-															SOLLYA_CONST(k))));
+								  SOLLYA_MUL(constant, SOLLYA_POW(SOLLYA_X_, SOLLYA_CONST(k))));
 		}
 	}
 	int h_n_min = 1;
 	for (int n = h_n_min; n <= N_MAX; ++n) {
 		h_ref[n] = SOLLYA_CONST_SI64(0);
 		for (int k = 0; k <= M_MAX + 4; ++k) {
+			mpreal coefficient = d_h(n, k);
+			sollya_obj_t constant = sollya_lib_constant(multiprecision::data(coefficient));
 			h_ref[n] = SOLLYA_ADD(h_ref[n],
-									SOLLYA_MUL(sollya_lib_parse_string(d_h(n, k).toString().c_str()),
-											   SOLLYA_POW(SOLLYA_X_, SOLLYA_CONST(k))));
+								 SOLLYA_MUL(constant, SOLLYA_POW(SOLLYA_X_, SOLLYA_CONST(k))));
 		}
 	}
 
@@ -277,8 +257,8 @@ int main(int argc, char** argv) {
 		fprintf(fp, "%s", func.preamble.c_str());
 		fprintf(fp, "// Minimax approximation ranges.\n");
 		fprintf(fp, "//constexpr double H_MIN = %.17e;\n\n", ALT_LO_LIMIT);
-		fprintf(fp, "//constexpr double E2 = %.17e;\n\n", mp_e2().toDouble());
-		fprintf(fp, "//constexpr double A = %.17e;\n\n", mp_a().toDouble());
+		fprintf(fp, "//constexpr double E2 = %.17e;\n\n", static_cast<double>(mp_e2()));
+		fprintf(fp, "//constexpr double A = %.17e;\n\n", static_cast<double>(mp_a()));
 		fprintf(fp, "%s", func.proto.c_str());
 
 		// Order of the polynomial approximation, i.e. how many of the terms to use.
@@ -326,9 +306,9 @@ int main(int argc, char** argv) {
 					}
 					d = d + tmp * SymEngine::pow(v, _n);
 				}
-				SymEngine::mpfr_class mc3(func.scale.mpfr_srcptr());
+				SymEngine::mpfr_class mc3(multiprecision::data(func.scale));
 				d *= SymEngine::Expression(SymEngine::real_mpfr(mc3));
-				SymEngine::mpfr_class mc2(func.offset.mpfr_srcptr());
+				SymEngine::mpfr_class mc2(multiprecision::data(func.offset));
 				d += SymEngine::Expression(SymEngine::real_mpfr(mc2));
 				std::string expr = gen_2var_poly(d, u, v, [](auto a) { return a; });
 				std::ostringstream om_func = expr2cfunc(n, M, expr, func.signature.c_str(), func.name.c_str());  // Generate a complete "C-function".
