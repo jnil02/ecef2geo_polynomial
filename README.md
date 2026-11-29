@@ -177,8 +177,8 @@ installing or provisioning anything.
 
 ## Transformation tests
 
-The tests use the checked-in common-range coefficients, the MPLAPACK MPFR
-backend, and the Catch2 v2 single header. Build and run them from the repository root.
+The tests use the checked-in common-range coefficients, MPFR C++, and the
+Catch2 v2 single header. Build and run them from the repository root.
 
 ```sh
 cmake -S . -B build-tests -DBUILD_TESTING=ON
@@ -226,11 +226,9 @@ The coefficient computations have all kinds of std dependencies and depend
 on the following libraries (license in parenthesis):
 1. [MPFR](https://www.mpfr.org/) 4.1 (LGPLv3) Basic multi precision number 
    representation.
-2. [MPLAPACK](https://github.com/nakatamaho/mplapack) 2.0.1 (2-clause 
-   BSD-style license) Supplies the MPFR C++ wrapper and the `Rgesv` solver for
-   the additive corrections. Install the headers and both MPFR libraries
-   (`mplapack_mpfr` and `mpblas_mpfr`) under one prefix. Set
-   `ECEF2GEO_MPLAPACK_ROOT` if CMake does not find that installation.
+2. [MPFR C++](https://github.com/advanpix/mpreal) 3.7.1 (GPLv3 or later),
+   the standalone `mpreal.h` header. Set `CMAKE_PREFIX_PATH` for a
+   non-standard installation.
 3. [Sollya](https://www.sollya.org/) 8.0 (CeCILL-C) Remez algorithm 
    implementation used for computing the multiplicative corrections and the 
    trigonometric function approximations.

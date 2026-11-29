@@ -747,7 +747,8 @@ struct util_mpgeo {
 		}
 		mpreal integral;
 		integral.set_prec(prec);
-		integral = mpfr::sum(vals, N + 1, MPFR_RNDN);
+		int inexact;
+		integral = mpfr::sum(vals, N + 1, inexact, MPFR_RNDN);
 
 		delete[] lats;
 		delete[] ws;

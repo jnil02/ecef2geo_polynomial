@@ -6,12 +6,12 @@
  * with Sollya and exported to header files.
  */
 
+#include "multiprecision.hpp"
 #include "settings.hpp"
 #include "util_eval.hpp"
 
 #include <vector>  // std::vector.
 #include <string>  // std::basic_string
-#include "multiprecision.hpp"
 
 using mpfr::mpreal;
 

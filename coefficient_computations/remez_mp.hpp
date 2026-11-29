@@ -13,9 +13,7 @@
 
 #include "util_root.hpp"
 #include "util_cheb.hpp"
-
-#include "mplapack/mpblas_mpfr.h"
-#include "mplapack/mplapack_mpfr.h"
+#include "solve_mp.hpp"
 
 /** Naive multiprecision Remez exchange algorithm implementation.
  *
@@ -23,7 +21,7 @@
  * Only provides minimization of a full polynomial up to a certain degree.
  *
  * @param c Output of the N polynomial coefficients of the approximation.
- * @param N Number of coefficients (degree of the polynomial minus 1).
+ * @param N Number of coefficients (degree of the polynomial plus 1).
  * @param f The function to approximate. The function should return a value of
  *          the same precision as the provided precision. May be evaluated over
  *          the range [lo,hi].
@@ -41,11 +39,11 @@
  *                      for which the algorithm terminates.
  * @param max_iter Maximum number of iteration until termination.
  * @param prec Precision of the arithmetics.
- * @return Zero if the linear solves succeeded, or the Rgesv error code.
+ * @return Zero if the linear solves succeeded, or the one-based zero pivot index.
  */
-mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
-		   const mpreal &h, const mpreal &lo, const mpreal &hi,
-		   const mpreal &rel_err_limit, int max_iter, mp_prec_t prec) {
+int remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
+		  const mpreal &h, const mpreal &lo, const mpreal &hi,
+		  const mpreal &rel_err_limit, int max_iter, mp_prec_t prec) {
 
 	// Set precision of output variables.
 	for (int i = 0; i < N; ++i)
@@ -73,7 +71,6 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	mpreal *res = new mpreal[N + 1];
 	for (int j = 0; j < N + 1; ++j)
 		res[j].set_prec(prec);
-	mplapackint *ipiv = new mplapackint[N + 1];
 
 	// Initialize the node points with Chebyshev nodes.
 	chebyshev_nodes(x, N + 1, lo, hi);
@@ -84,8 +81,7 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	extrema[0] = hi;
 	extrema[N] = lo;
 
-	mplapackint _n = N + 1;
-	mplapackint info = 0;
+	int info = 0;
 
 	mpreal mae;
 	mae.set_prec(prec);
@@ -97,8 +93,7 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	// Remez exchange algorithm iterations.
 	for (int i = 0; i < max_iter; ++i) {
 
-		// These values have to be written every time since A is used for
-		// the LU factorization returned by Rgesv.
+		// Rebuild A since the solver uses it as workspace.
 		for (int j = 0; j < N + 1; ++j)
 			A[j + N * (N + 1)] = j % 2 ? 1 : -1;
 
@@ -113,7 +108,7 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 			b[j] = f(x[j]);
 
 		// Solve the linear equation system.
-		Rgesv(_n, (mplapackint) 1, A, _n, ipiv, b, _n, info);
+		info = multiprecision::solve_linear_system(A, b, N + 1, prec);
 		if (info != 0)
 			break;
 
@@ -140,7 +135,8 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 		for (int j = 0; j < N + 1; ++j)
 			res[j] = abs(re(extrema[j]), MPFR_RNDN);
 
-		mae = sum(res, N + 1, MPFR_RNDN) / (N + 1);
+		int inexact;
+		mae = sum(res, N + 1, inexact, MPFR_RNDN) / (N + 1);
 		max_err = 0.0;
 		max_err.set_prec(prec);
 		max_rel_err = 0.0;
@@ -169,7 +165,6 @@ mplapackint remez(mpreal *c, int N, std::function<mpreal(const mpreal &)> f,
 	delete[] zeros;
 	delete[] extrema;
 	delete[] res;
-	delete[] ipiv;
 	return info;
 }
 

@@ -105,7 +105,7 @@ struct coef_struct {
 	std::function<mpfr::mpreal(const mpfr::mpreal &)> f;
 	mpfr::mpreal *coefs;  // Pointer to the coefficients.
 
-	mplapackint solve_info = 0;
+	int solve_info = 0;
 
 	// Just for initializing the array.
 	coef_struct() : n(-1), M(-1), c('x'), f(nullptr), coefs(nullptr) {}
@@ -221,21 +221,20 @@ int main(int argc, char** argv) {
 	// Just for displaying how long computations took.
 	time_point begin = std::chrono::steady_clock::now();
 
-	// Parallel execution of Remez exchange algorithm.
-	// Std::execution::par gives the actual parallelism. Change to
-	// std::execution::seq for debugging.
-	std::for_each(
-			std::execution::par,
-			std::begin(coefsIO), std::end(coefsIO),
-			[&h, &lo, &hi](coef_struct &val) {
-				val.solve_info = remez(val.coefs, val.M + 1, val.f, h, lo, hi,
-									   REL_ERR_MAX, ITER_MAX, prec);
-			});
+	auto fit = [&h, &lo, &hi](coef_struct &val) {
+		multiprecision::set_default_precision(prec);
+		val.solve_info = remez(val.coefs, val.M + 1, val.f, h, lo, hi,
+							   REL_ERR_MAX, ITER_MAX, prec);
+	};
+	if (mpfr_buildopt_tls_p())
+		std::for_each(std::execution::par, coefsIO.begin(), coefsIO.end(), fit);
+	else
+		std::for_each(coefsIO.begin(), coefsIO.end(), fit);
 	for (const coef_struct &val : coefsIO) {
 		if (val.solve_info != 0) {
-			std::cerr << "Rgesv failed for additive correction " << val.c
+			std::cerr << "Zero pivot in the Remez linear solve for additive correction " << val.c
 					  << " (n=" << val.n << ", M=" << val.M
-					  << ", info=" << val.solve_info << ")\n";
+					  << ", pivot=" << val.solve_info << ")\n";
 			return 1;
 		}
 	}
@@ -300,7 +299,7 @@ int main(int argc, char** argv) {
 				for (int n = 1; n <= N; ++n)
 					for (int m = 0; m <= M; ++m) {
 						// Construct a SymEngine object directly from the mpreal object.
-						SymEngine::mpfr_class mc(coefs_b[M][n].coefs[m].operator mpfr_ptr());
+						SymEngine::mpfr_class mc(multiprecision::data(coefs_b[M][n].coefs[m]));
 						// M, n and m above designate the m:th coefficient of the
 						// M-coefficient approximation of the n:th sin/cos
 						// coefficient.
@@ -318,7 +317,7 @@ int main(int argc, char** argv) {
 				for (int n = 0; n <= N; ++n)
 					for (int m = 0; m <= M; ++m) {
 						// Construct a SymEngine object directly from the mpreal object.
-						SymEngine::mpfr_class mc(coefs_c[M][n].coefs[m].operator mpfr_ptr());
+						SymEngine::mpfr_class mc(multiprecision::data(coefs_c[M][n].coefs[m]));
 						// M, n and m above designate the m:th coefficient of the
 						// M-coefficient approximation of the n:th sin/cos
 						// coefficient.

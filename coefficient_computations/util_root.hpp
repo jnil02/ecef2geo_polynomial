@@ -84,7 +84,7 @@ itp_mpreal(std::function<mpreal(const mpreal &)> &f, mpreal a, mpreal b,
 	}
 
 	// Check that f(a) and f(b) are finite.
-	if (mpfr::_isinf(ya) || mpfr::_isnan(ya) || mpfr::_isinf(yb) || mpfr::_isnan(yb)) {
+	if (mpfr::isinf(ya) || mpfr::isnan(ya) || mpfr::isinf(yb) || mpfr::isnan(yb)) {
 		fprintf(stderr, "f(a) and f(b) must be finite.");
 		return NAN;
 	}

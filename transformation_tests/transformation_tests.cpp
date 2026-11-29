@@ -2,6 +2,7 @@
 // Distributed under the terms of the BSD 2-Clause License.
 
 #include <random>
+#include <vector>
 
 // This tells Catch to provide a main() - only do this in one cpp file
 #define CATCH_CONFIG_MAIN
@@ -13,6 +14,7 @@
 // bundles the checked-in common-range coefficient set with the transformations
 // for the tests.
 #include "../transformation_implementations/ecef2geo_default.hpp"
+#include "../coefficient_computations/solve_mp.hpp"
 #include "../coefficient_computations/util_mpgeo.hpp"
 
 // Precision used for the multiprecision transformations.
@@ -107,6 +109,39 @@ TEST_CASE("WGS84 constants use the requested MPFR precision") {
 	REQUIRE(mpfr::mpreal(constants.inv_f) == expected);
 }
 
+TEST_CASE("Multiprecision linear solve pivots for a runtime-sized matrix") {
+	using mpfr::mpreal;
+	using multiprecision::data;
+	constexpr int size = 14;
+	std::vector<mpreal> a(size * size);
+	std::vector<mpreal> b(size);
+	for (mpreal &value : a) {
+		value.set_prec(prec);
+		mpfr_set_zero(data(value), 1);
+	}
+	for (int row = 0; row < size; ++row) {
+		// Rotate the rows of a lower bidiagonal system to force pivoting.
+		int col = (row + 1) % size;
+		mpfr_set_ui(data(a[row + size * col]), 2, MPFR_RNDN);
+		if (col > 0)
+			mpfr_set_ui(data(a[row + size * (col - 1)]), 1, MPFR_RNDN);
+		b[row].set_prec(prec);
+		mpfr_set_si(data(b[row]), 2 * (col + 1) + col, MPFR_RNDN);
+	}
+	REQUIRE(multiprecision::solve_linear_system(a.data(), b.data(), size, prec) == 0);
+	for (int i = 0; i < size; ++i) {
+		REQUIRE(b[i] == i + 1);
+		REQUIRE(b[i].get_prec() == prec);
+	}
+}
+
+TEST_CASE("Multiprecision linear solve reports a zero pivot") {
+	using mpfr::mpreal;
+	mpreal a[] = {mpreal(1, prec), mpreal(1, prec), mpreal(1, prec), mpreal(1, prec)};
+	mpreal b[] = {mpreal(2, prec), mpreal(2, prec)};
+	REQUIRE(multiprecision::solve_linear_system(a, b, 2, prec) == 2);
+}
+
 TEST_CASE("Float approximations evaluate typed coordinates") {
 	const xyz_t<float> ecef{303009.485f, 5636118.439f, 2979293.768f};
 	const lla_t<float> geo = ecef2geo::ecef2lla_asina<3,2,3,1,12,12>(ecef);
@@ -127,15 +162,15 @@ TEST_CASE("Float approximations evaluate typed coordinates") {
 TEST_CASE("MPFR coefficients use the current working precision") {
 	using mpfr::mpreal;
 	struct RestorePrecision {
-		mp_prec_t bits = mpreal::default_prec;
-		~RestorePrecision() { mpreal::default_prec = bits; }
+		mp_prec_t bits = mpreal::get_default_prec();
+		~RestorePrecision() { mpreal::set_default_prec(bits); }
 	} restore_precision;
 
-	mpreal::default_prec = 64;
+	mpreal::set_default_prec(64);
 	const mpreal low = ecef2geo::priv::xi<1>(mpreal(1));
 	REQUIRE(low.get_prec() == 64);
 
-	mpreal::default_prec = 96;
+	mpreal::set_default_prec(96);
 	const mpreal high = ecef2geo::priv::xi<1>(mpreal(1));
 	REQUIRE(high.get_prec() == 96);
 	REQUIRE(high != low);

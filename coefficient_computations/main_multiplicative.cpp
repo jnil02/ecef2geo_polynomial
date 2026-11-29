@@ -6,6 +6,7 @@
  * with Sollya and exported to header files.
  */
 
+#include "multiprecision.hpp"
 #include "settings.hpp"
 #include "util_eval.hpp"
 #include "remez_sollya.hpp"

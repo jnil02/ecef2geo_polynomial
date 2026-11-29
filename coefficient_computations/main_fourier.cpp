@@ -7,6 +7,7 @@
  * external lib ptecoef.
  */
 
+#include "multiprecision.hpp"
 #include "settings.hpp"
 #include "util_sym.hpp"
 #include "util_four.hpp"

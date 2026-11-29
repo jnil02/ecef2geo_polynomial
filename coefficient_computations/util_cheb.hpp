@@ -19,7 +19,7 @@ using namespace mpfr;
 void print_mpreal_array(mpreal *a, int size) {
 	printf("[");
 	for (int i = 0; i < size; ++i)
-		printf("%s,", a[i].to_string().c_str());
+		printf("%s,", a[i].toString().c_str());
 	printf("]\n");
 }
 
@@ -28,7 +28,7 @@ void print_mpreal_matrix(mpreal *a, int rows, int cols) {
 	printf("[\n");
 	for (int i = 0; i < rows; ++i) {
 		for (int j = 0; j < cols; ++j)
-			printf("%s,", a[i + j * rows].to_string().c_str());
+			printf("%s,", a[i + j * rows].toString().c_str());
 		printf("],\n");
 	}
 	printf("]\n");
@@ -290,8 +290,8 @@ void chebcoef(mpreal (*f)(mpreal), int n, const mpreal &min, const mpreal &max,
 	for (int i = 0; i < n; ++i)
 		coef[i] = mpreal(0);
 	for (int i = 0; i < n; i++) {
-		double val =
-				f(range_map(cos(M_PI * (i + .5) / n), -1, 1, min, max)) * 2 / n;
+		double val = static_cast<double>(
+				f(range_map(cos(M_PI * (i + .5) / n), -1, 1, min, max)) * 2 / n);
 		for (int j = 0; j < n; j++)
 			coef[j] += val * cos(M_PI * j * (i + .5) / n);
 	}
